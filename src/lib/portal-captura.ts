@@ -1,20 +1,24 @@
+import { evaluarCompletitudDatos } from "@/lib/captura-completitud";
 import { MAX_DOCUMENTO_BYTES } from "@/lib/documentos-archivo";
 
 export type EstadoObligatoriosCaptura = {
   total: number;
   llenos: number;
   completos: boolean;
-  faltantes: Array<"nombre" | "celular" | "correo">;
+  faltantes: string[];
 };
 
 const CORREO_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function evaluarObligatoriosCaptura(entrada: {
+  rol?: string;
+  tipo_persona?: string;
   nombre: string;
   celular: string;
   correo: string;
+  datos?: unknown;
 }): EstadoObligatoriosCaptura {
-  const faltantes: Array<"nombre" | "celular" | "correo"> = [];
+  const faltantes: string[] = [];
 
   if (!entrada.nombre.trim()) {
     faltantes.push("nombre");
@@ -28,7 +32,19 @@ export function evaluarObligatoriosCaptura(entrada: {
     faltantes.push("correo");
   }
 
-  const total = 3;
+  let totalDatos = 0;
+
+  if (entrada.rol && entrada.tipo_persona) {
+    const resultadoDatos = evaluarCompletitudDatos({
+      rol: entrada.rol,
+      tipo_persona: entrada.tipo_persona,
+      datos: entrada.datos,
+    });
+    faltantes.push(...resultadoDatos.faltantes);
+    totalDatos = resultadoDatos.total;
+  }
+
+  const total = 3 + totalDatos;
 
   return {
     total,

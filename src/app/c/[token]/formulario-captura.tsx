@@ -617,9 +617,12 @@ export function FormularioCaptura({
   const [clabeInvalida, setClabeInvalida] = useState(false);
   const [obligatorios, setObligatorios] = useState(() =>
     evaluarObligatoriosCaptura({
+      rol: actor.rol,
+      tipo_persona: actor.tipo_persona,
       nombre: actor.nombre,
       celular: actor.celular ?? "",
       correo: actor.correo ?? "",
+      datos: actor.datos,
     }),
   );
 
@@ -643,17 +646,21 @@ export function FormularioCaptura({
       return;
     }
 
-    const formData = new FormData(formRef.current);
+    const payload = construirPayload(formRef.current, actor);
     const siguiente = evaluarObligatoriosCaptura({
-      nombre: valorFormulario(formData, "nombre"),
-      celular: valorFormulario(formData, "celular"),
-      correo: valorFormulario(formData, "correo"),
+      rol: actor.rol,
+      tipo_persona: actor.tipo_persona,
+      nombre: payload.nombre,
+      celular: payload.celular,
+      correo: payload.correo,
+      datos: payload.datos,
     });
 
     setObligatorios((previo) =>
       previo.llenos === siguiente.llenos &&
       previo.total === siguiente.total &&
-      previo.completos === siguiente.completos
+      previo.completos === siguiente.completos &&
+      previo.faltantes.join(",") === siguiente.faltantes.join(",")
         ? previo
         : siguiente,
     );

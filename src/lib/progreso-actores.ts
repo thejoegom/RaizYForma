@@ -1,3 +1,4 @@
+import { evaluarCompletitudDatos } from "@/lib/captura-completitud";
 import {
   aplicaDocumento,
   type TipoDocumentoAplicable,
@@ -78,132 +79,25 @@ export type ProgresoActor = {
   hitosCompletados: number;
 };
 
-function esObjetoDatos(datos: unknown): datos is Record<string, unknown> {
-  return Boolean(datos && typeof datos === "object" && !Array.isArray(datos));
-}
-
-function valorTexto(valor: unknown): string {
-  return typeof valor === "string" ? valor.trim() : "";
-}
-
-function campoLleno(datos: Record<string, unknown>, key: string): boolean {
-  return valorTexto(datos[key]).length > 0;
-}
-
-function referenciaCompleta(valor: unknown): boolean {
-  if (!esObjetoDatos(valor)) {
-    return false;
-  }
-
-  return ["nombre", "telefono", "relacion"].every((key) =>
-    campoLleno(valor, key),
-  );
-}
-
-function camposRequeridosDatos(
-  actor: ActorProgresoEntrada,
-  datos: Record<string, unknown>,
-): string[] {
-  const estadoCivil = valorTexto(datos.estado_civil);
-  const requiereConyuge = estadoCivil !== "" && estadoCivil !== "soltero";
-
-  if (actor.rol === "arrendador") {
-    const campos = [
-      "rfc",
-      "direccion_actual",
-      "estado_civil",
-      "cuenta_clabe",
-      "cuenta_banco",
-      "cuenta_titular",
-      "inmueble_direccion",
-      "mantenimiento_incluido",
-      "servicios_pagados_por",
-      "estacionamientos",
-      "mascotas",
-    ];
-
-    if (actor.tipo_persona === "moral") {
-      campos.push("representante_legal");
-    }
-    if (requiereConyuge) {
-      campos.push("conyuge_nombre", "conyuge_telefono");
-    }
-    if (valorTexto(datos.mantenimiento_incluido) === "adicional") {
-      campos.push("mantenimiento_monto");
-    }
-
-    return campos;
-  }
-
-  if (actor.tipo_persona === "fisica") {
-    const esFiador = actor.rol === "fiador";
-    const garantiaTipo = valorTexto(datos.garantia_tipo);
-    const campos = [
-      "rfc",
-      "tipo_ocupacion",
-      "direccion_actual",
-      "tiempo_viviendo",
-      "tiempo_viviendo_inicio",
-      "estado_civil",
-    ];
-
-    if (!esFiador) {
-      campos.push("motivo_cambio", "personas_ocuparan", "mascotas");
-    }
-    if (requiereConyuge) {
-      campos.push("conyuge_nombre", "conyuge_telefono");
-    }
-    if (esFiador) {
-      campos.push("garantia_tipo");
-      if (garantiaTipo === "propiedad") {
-        campos.push("propiedad_garantia_direccion");
-      }
-    }
-    if (!esFiador || garantiaTipo === "ingresos") {
-      campos.push(
-        "ocupacion",
-        "lugar_trabajo",
-        "direccion_empresa",
-        "cargo",
-        "antiguedad",
-        "antiguedad_inicio",
-        "ingresos_mensuales",
-        "otros_ingresos",
-        "jefe_inmediato_nombre",
-        "jefe_inmediato_telefono",
-      );
-    }
-
-    return campos;
-  }
-
-  return [
-    "rfc",
-    "representante_legal",
-    "direccion_csf",
-    "utilidad_inmueble",
-  ];
-}
-
 export function evaluarDatosCapturados(
   actor: ActorProgresoEntrada,
 ): EstadoDatosCapturados {
-  if (!esObjetoDatos(actor.datos) || Object.keys(actor.datos).length === 0) {
+  if (
+    !actor.datos ||
+    typeof actor.datos !== "object" ||
+    Array.isArray(actor.datos) ||
+    Object.keys(actor.datos).length === 0
+  ) {
     return "pendiente";
   }
 
-  const datos = actor.datos;
-  const camposCompletos = camposRequeridosDatos(actor, datos).every((key) =>
-    campoLleno(datos, key),
-  );
-  const referenciasCompletas =
-    actor.rol !== "arrendador" && actor.tipo_persona === "fisica"
-      ? Array.isArray(datos.referencias) &&
-        datos.referencias.length === 3 &&
-        datos.referencias.every(referenciaCompleta)
-      : true;
+  const resultado = evaluarCompletitudDatos({
+    rol: actor.rol,
+    tipo_persona: actor.tipo_persona,
+    datos: actor.datos,
+  });
 
-  return camposCompletos && referenciasCompletas ? "completo" : "en_proceso";
+  return resultado.completos ? "completo" : "en_proceso";
 }
 
 export function calcularProgresoActor(

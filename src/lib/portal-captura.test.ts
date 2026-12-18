@@ -18,6 +18,20 @@ import {
   type ResumenDocumentosPortal,
 } from "./portal-captura";
 
+const DATOS_ARRENDADOR_COMPLETOS = {
+  rfc: "PEGA800101ABC",
+  direccion_actual: "Calle 1, CDMX",
+  estado_civil: "soltero",
+  cuenta_clabe: "012345678901234567",
+  cuenta_banco: "Banco Demo",
+  cuenta_titular: "Ana López",
+  inmueble_direccion: "Calle 2, CDMX",
+  mantenimiento_incluido: "incluido",
+  servicios_pagados_por: "inquilino",
+  estacionamientos: "1",
+  mascotas: "No",
+};
+
 describe("evaluarObligatoriosCaptura", () => {
   it("marca completos nombre, celular y correo válidos", () => {
     const estado = evaluarObligatoriosCaptura({
@@ -71,6 +85,35 @@ describe("evaluarObligatoriosCaptura", () => {
     });
     expect(vacio.llenos).toBe(0);
     expect(vacio.faltantes).toEqual(["nombre", "celular", "correo"]);
+  });
+
+  it("solo marca datos completos cuando todos los campos del formulario están llenos", () => {
+    const base = {
+      rol: "arrendador",
+      tipo_persona: "fisica",
+      nombre: "Ana López",
+      celular: "5512345678",
+      correo: "ana@ejemplo.com",
+    };
+
+    const parcial = evaluarObligatoriosCaptura({
+      ...base,
+      datos: { rfc: "PEGA800101ABC" },
+    });
+
+    expect(parcial.completos).toBe(false);
+    expect(parcial.faltantes).toContain("direccion_actual");
+    expect(textoObligatoriosCaptura(parcial)).not.toBe("Datos completos");
+
+    const completo = evaluarObligatoriosCaptura({
+      ...base,
+      datos: DATOS_ARRENDADOR_COMPLETOS,
+    });
+
+    expect(completo.completos).toBe(true);
+    expect(completo.total).toBeGreaterThan(3);
+    expect(completo.faltantes).toEqual([]);
+    expect(textoObligatoriosCaptura(completo)).toBe("Datos completos");
   });
 });
 
@@ -337,9 +380,12 @@ describe("cierre del portal", () => {
       avisoAceptado: true,
       formulario: {
         obligatorios: evaluarObligatoriosCaptura({
+          rol: "arrendador",
+          tipo_persona: "fisica",
           nombre: "Ana",
           celular: "5512345678",
           correo: "ana@ejemplo.com",
+          datos: DATOS_ARRENDADOR_COMPLETOS,
         }),
         sincronizado: true,
       },
@@ -362,9 +408,12 @@ describe("cierre del portal", () => {
         formulario: {
           ...base.formulario,
           obligatorios: evaluarObligatoriosCaptura({
+            rol: "arrendador",
+            tipo_persona: "fisica",
             nombre: "",
             celular: "5512345678",
             correo: "ana@ejemplo.com",
+            datos: DATOS_ARRENDADOR_COMPLETOS,
           }),
         },
       }),
