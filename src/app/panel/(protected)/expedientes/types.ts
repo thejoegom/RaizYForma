@@ -66,3 +66,13 @@ export type CambiarEstatusResult =
 export type ActualizarNotasResult =
   | { ok: true }
   | { ok: false; error: string };
+
+export type EliminarExpedienteConfirmacion = {
+  folio: string;
+  frase: string;
+  aceptoConsecuencias: boolean;
+};
+
+export type EliminarExpedienteResult =
+  | { ok: true }
+  | { ok: false; error: string };

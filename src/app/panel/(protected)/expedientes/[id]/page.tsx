@@ -36,6 +36,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { EnlaceActivo, EstadoEnlace } from "../types";
 import { AlertaErrorCorreo } from "./alerta-error-correo";
 import { ChecklistActor } from "./checklist-actor";
+import { EliminarExpediente } from "./eliminar-expediente";
 import { EnlaceActor } from "./enlace-actor";
 import { NotasExpediente } from "./notas-expediente";
 import { ProgresoExpediente } from "./progreso-expediente";
@@ -82,6 +83,22 @@ export default async function ExpedientePage({ params }: Props) {
     notFound();
   }
 
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let esAdmin = false;
+
+  if (user) {
+    const { data: perfil } = await supabase
+      .from("profiles")
+      .select("rol, activo")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    esAdmin = perfil?.activo === true && perfil.rol === "admin";
+  }
+
   const [{ data: actores }, { data: tiposDocumento }] = await Promise.all([
     supabase
       .from("actores")
@@ -116,9 +133,11 @@ export default async function ExpedientePage({ params }: Props) {
     (a, b) => (rolOrden[a.rol] ?? 99) - (rolOrden[b.rol] ?? 99),
   );
 
-  const { data: historial } = await supabase
+  const { data: historial, count: totalHistorial } = await supabase
     .from("historial_estatus")
-    .select("id, estatus_anterior, estatus_nuevo, nota, user_id, created_at")
+    .select("id, estatus_anterior, estatus_nuevo, nota, user_id, created_at", {
+      count: "exact",
+    })
     .eq("expediente_id", id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -145,6 +164,21 @@ export default async function ExpedientePage({ params }: Props) {
   }
 
   const contractual = obtenerEstatusContractual(expediente.estatus);
+  const resumenEliminacion = {
+    documentos: actoresOrdenados.reduce(
+      (total, actor) => total + (actor.documentos?.length ?? 0),
+      0,
+    ),
+    enlaces: actoresOrdenados.reduce(
+      (total, actor) => total + (actor.enlaces_captura?.length ?? 0),
+      0,
+    ),
+    notificaciones: actoresOrdenados.reduce(
+      (total, actor) => total + (actor.notificaciones?.length ?? 0),
+      0,
+    ),
+    historial: totalHistorial ?? historial?.length ?? 0,
+  };
 
   return (
     <div className="space-y-8">
@@ -200,6 +234,24 @@ export default async function ExpedientePage({ params }: Props) {
               <FolderArchive aria-hidden="true" className="size-4" />
               Paquete
             </Link>
+            {esAdmin ? (
+              <EliminarExpediente
+                expediente={{
+                  id: expediente.id,
+                  folio: expediente.folio,
+                  estatus: expediente.estatus,
+                  tipoInmueble: expediente.tipo_inmueble,
+                  tipoPoliza: expediente.tipo_poliza,
+                  createdAt: expediente.created_at,
+                  actores: actoresOrdenados.map((actor) => ({
+                    rol: actor.rol,
+                    nombre: actor.nombre,
+                    tipoPersona: actor.tipo_persona,
+                  })),
+                }}
+                resumen={resumenEliminacion}
+              />
+            ) : null}
           </div>
         </div>
         <p className="text-sm text-muted-foreground">

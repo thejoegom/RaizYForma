@@ -1,8 +1,10 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { enviarYRegistrarEnlaceCorreo } from "@/lib/correo-enlaces";
 import { correoConfigurado } from "@/lib/email";
 import { construirUrlEnlace, generarTokenEnlace } from "@/lib/enlaces";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { parseExpedienteFormData } from "@/lib/validations/expediente";
@@ -10,6 +12,8 @@ import type {
   ActualizarNotasResult,
   CambiarEstatusResult,
   CrearExpedienteState,
+  EliminarExpedienteConfirmacion,
+  EliminarExpedienteResult,
   EnlaceCreado,
   EnviarEnlaceResult,
   GenerarEnlaceResult,
@@ -18,6 +22,40 @@ import type {
   RevisarDocumentoResult,
   RolActor,
 } from "./types";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function listarArchivosEnPrefijo(
+  admin: ReturnType<typeof createAdminClient>,
+  prefijo: string,
+): Promise<{ rutas: string[]; error: string | null }> {
+  const { data, error } = await admin.storage
+    .from("documentos")
+    .list(prefijo, { limit: 1000 });
+
+  if (error) {
+    return { rutas: [], error: error.message };
+  }
+
+  const rutas: string[] = [];
+
+  for (const item of data ?? []) {
+    const ruta = `${prefijo}/${item.name}`;
+
+    if (item.id === null) {
+      const subcarpeta = await listarArchivosEnPrefijo(admin, ruta);
+      if (subcarpeta.error) {
+        return subcarpeta;
+      }
+      rutas.push(...subcarpeta.rutas);
+    } else {
+      rutas.push(ruta);
+    }
+  }
+
+  return { rutas, error: null };
+}
 
 async function getStaffContext() {
   const supabase = await createClient();
@@ -704,6 +742,255 @@ export async function actualizarNotasExpediente(
     actor_id: user.id,
     metadata: { longitud: notaLimpia.length },
   });
+
+  return { ok: true };
+}
+
+export async function eliminarExpediente(
+  expedienteId: string,
+  confirmacion: EliminarExpedienteConfirmacion,
+): Promise<EliminarExpedienteResult> {
+  const authClient = await createClient();
+  const {
+    data: { user },
+  } = await authClient.auth.getUser();
+
+  if (!user) {
+    return {
+      ok: false,
+      error: "Tu sesión expiró. Vuelve a iniciar sesión.",
+    };
+  }
+
+  const { data: perfil, error: perfilError } = await authClient
+    .from("profiles")
+    .select("rol, activo")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (perfilError) {
+    console.error(
+      "Error al consultar perfil para eliminar expediente:",
+      perfilError.code,
+      perfilError.message,
+    );
+    return { ok: false, error: "No se pudo validar tu cuenta." };
+  }
+
+  if (!perfil?.activo) {
+    return { ok: false, error: "Tu cuenta no está activa." };
+  }
+
+  if (perfil.rol !== "admin") {
+    return {
+      ok: false,
+      error: "Solo un administrador puede eliminar expedientes.",
+    };
+  }
+
+  if (
+    typeof expedienteId !== "string" ||
+    !UUID_RE.test(expedienteId)
+  ) {
+    return { ok: false, error: "Datos inválidos." };
+  }
+
+  if (!confirmacion || confirmacion.aceptoConsecuencias !== true) {
+    return {
+      ok: false,
+      error:
+        "Debes aceptar las implicaciones antes de eliminar el expediente.",
+    };
+  }
+
+  const admin = createAdminClient();
+
+  const { data: expediente, error: expedienteError } = await admin
+    .from("expedientes")
+    .select("id, folio, estatus")
+    .eq("id", expedienteId)
+    .maybeSingle();
+
+  if (expedienteError) {
+    console.error(
+      "Error al consultar expediente para eliminar:",
+      expedienteError.code,
+      expedienteError.message,
+    );
+    return { ok: false, error: "No se pudo consultar el expediente." };
+  }
+
+  if (!expediente) {
+    return {
+      ok: false,
+      error: "El expediente no existe o ya fue eliminado.",
+    };
+  }
+
+  const folioEsperado = expediente.folio.trim().toUpperCase();
+  const folioRecibido =
+    typeof confirmacion.folio === "string"
+      ? confirmacion.folio.trim().toUpperCase()
+      : "";
+
+  if (folioRecibido !== folioEsperado) {
+    return {
+      ok: false,
+      error: "El folio no coincide con el expediente.",
+    };
+  }
+
+  const fraseEsperada = `ELIMINAR ${folioEsperado}`;
+  const fraseRecibida =
+    typeof confirmacion.frase === "string"
+      ? confirmacion.frase.trim().toUpperCase()
+      : "";
+
+  if (fraseRecibida !== fraseEsperada) {
+    return {
+      ok: false,
+      error: `La frase de confirmación debe ser exactamente "${fraseEsperada}".`,
+    };
+  }
+
+  const { data: actores, error: actoresError } = await admin
+    .from("actores")
+    .select("id")
+    .eq("expediente_id", expedienteId);
+
+  if (actoresError) {
+    console.error(
+      "Error al consultar actores para eliminar expediente:",
+      actoresError.code,
+      actoresError.message,
+    );
+    return { ok: false, error: "No se pudieron consultar los actores." };
+  }
+
+  const actorIds = (actores ?? []).map((actor) => actor.id);
+  let documentos: Array<{ id: string; archivo_path: string }> = [];
+
+  if (actorIds.length > 0) {
+    const { data: docs, error: docsError } = await admin
+      .from("documentos")
+      .select("id, archivo_path")
+      .in("actor_id", actorIds);
+
+    if (docsError) {
+      console.error(
+        "Error al consultar documentos para eliminar expediente:",
+        docsError.code,
+        docsError.message,
+      );
+      return { ok: false, error: "No se pudieron consultar los documentos." };
+    }
+
+    documentos = docs ?? [];
+  }
+
+  const rutasStorage = new Set<string>(
+    documentos
+      .map((documento) => documento.archivo_path)
+      .filter((ruta): ruta is string => Boolean(ruta)),
+  );
+  const listadoStorage = await listarArchivosEnPrefijo(admin, expedienteId);
+
+  if (listadoStorage.error) {
+    console.error(
+      "Error al listar archivos del expediente:",
+      listadoStorage.error,
+    );
+    return {
+      ok: false,
+      error: "No se pudieron consultar los archivos del expediente.",
+    };
+  }
+
+  for (const ruta of listadoStorage.rutas) {
+    rutasStorage.add(ruta);
+  }
+
+  const rutas = Array.from(rutasStorage);
+
+  for (let indice = 0; indice < rutas.length; indice += 100) {
+    const lote = rutas.slice(indice, indice + 100);
+    const { error: storageError } = await admin.storage
+      .from("documentos")
+      .remove(lote);
+
+    if (storageError) {
+      console.error(
+        "Error al eliminar archivos del expediente:",
+        storageError.message,
+      );
+      return {
+        ok: false,
+        error:
+          "No se pudieron eliminar los archivos del expediente. No se borró el expediente.",
+      };
+    }
+  }
+
+  if (actorIds.length > 0) {
+    const { error: notificacionesError } = await admin
+      .from("notificaciones")
+      .delete()
+      .in("actor_id", actorIds);
+
+    if (notificacionesError) {
+      console.error(
+        "Error al eliminar notificaciones del expediente:",
+        notificacionesError.code,
+        notificacionesError.message,
+      );
+      return {
+        ok: false,
+        error: "No se pudieron eliminar las notificaciones del expediente.",
+      };
+    }
+  }
+
+  const { data: eliminado, error: deleteError } = await admin
+    .from("expedientes")
+    .delete()
+    .eq("id", expedienteId)
+    .select("id")
+    .maybeSingle();
+
+  if (deleteError || !eliminado) {
+    console.error(
+      "Error al eliminar expediente:",
+      deleteError?.code,
+      deleteError?.message ?? "sin fila eliminada",
+    );
+    return { ok: false, error: "No se pudo eliminar el expediente." };
+  }
+
+  const { error: auditoriaError } = await admin.from("auditoria").insert({
+    accion: "eliminar_expediente",
+    entidad: "expedientes",
+    entidad_id: expedienteId,
+    actor_tipo: "personal",
+    actor_id: user.id,
+    metadata: {
+      folio: expediente.folio,
+      estatus: expediente.estatus,
+      actores_eliminados: actorIds.length,
+      documentos_eliminados: documentos.length,
+      archivos_eliminados: rutas.length,
+    },
+  });
+
+  if (auditoriaError) {
+    console.error(
+      "No se pudo registrar auditoría de eliminación:",
+      auditoriaError.code,
+      auditoriaError.message,
+    );
+  }
+
+  revalidatePath("/panel/expedientes");
+  revalidatePath(`/panel/expedientes/${expedienteId}`);
 
   return { ok: true };
 }
