@@ -19,15 +19,16 @@ import {
 } from "./portal-captura";
 
 describe("evaluarObligatoriosCaptura", () => {
-  it("marca completos nombre y correo válidos", () => {
+  it("marca completos nombre, celular y correo válidos", () => {
     const estado = evaluarObligatoriosCaptura({
       nombre: "Ana López",
+      celular: "5512345678",
       correo: "ana@ejemplo.com",
     });
 
     expect(estado).toEqual({
-      total: 2,
-      llenos: 2,
+      total: 3,
+      llenos: 3,
       completos: true,
       faltantes: [],
     });
@@ -37,24 +38,39 @@ describe("evaluarObligatoriosCaptura", () => {
   it("cuenta campos faltantes y tolera espacios", () => {
     const sinCorreo = evaluarObligatoriosCaptura({
       nombre: "  Ana  ",
+      celular: "5512345678",
       correo: "   ",
     });
 
-    expect(sinCorreo.llenos).toBe(1);
+    expect(sinCorreo.llenos).toBe(2);
     expect(sinCorreo.completos).toBe(false);
     expect(sinCorreo.faltantes).toEqual(["correo"]);
-    expect(textoObligatoriosCaptura(sinCorreo)).toBe("1 de 2 obligatorios");
+    expect(textoObligatoriosCaptura(sinCorreo)).toBe("2 de 3 obligatorios");
+
+    const sinCelular = evaluarObligatoriosCaptura({
+      nombre: "Ana",
+      celular: "   ",
+      correo: "ana@ejemplo.com",
+    });
+
+    expect(sinCelular.llenos).toBe(2);
+    expect(sinCelular.faltantes).toEqual(["celular"]);
 
     const correoInvalido = evaluarObligatoriosCaptura({
       nombre: "Ana",
+      celular: "5512345678",
       correo: "ana-sin-arroba",
     });
 
     expect(correoInvalido.faltantes).toEqual(["correo"]);
 
-    const vacio = evaluarObligatoriosCaptura({ nombre: " ", correo: "" });
+    const vacio = evaluarObligatoriosCaptura({
+      nombre: " ",
+      celular: "",
+      correo: "",
+    });
     expect(vacio.llenos).toBe(0);
-    expect(vacio.faltantes).toEqual(["nombre", "correo"]);
+    expect(vacio.faltantes).toEqual(["nombre", "celular", "correo"]);
   });
 });
 
@@ -77,7 +93,17 @@ function item(
 ): ItemChecklistPortal {
   return {
     obligatorio,
-    documento: estado === null ? null : { estado },
+    documentos: estado === null ? [] : [{ estado }],
+  };
+}
+
+function itemMultiple(
+  obligatorio: boolean,
+  estados: string[],
+): ItemChecklistPortal {
+  return {
+    obligatorio,
+    documentos: estados.map((estado) => ({ estado })),
   };
 }
 
@@ -128,6 +154,40 @@ describe("resumenDocumentosPortal", () => {
       completos: true,
     });
     expect(porcentajeDocumentos(resumen)).toBe(0);
+  });
+
+  it("agrupa varios archivos por requisito: cargado con ≥1, listo solo si todos están listos", () => {
+    const variosListos = resumenDocumentosPortal([
+      itemMultiple(true, ["recibido", "validado"]),
+    ]);
+
+    expect(variosListos).toEqual({
+      totalObligatorios: 1,
+      cargados: 1,
+      listos: 1,
+      porCorregir: 0,
+      completos: true,
+    });
+
+    const conCorreccion = resumenDocumentosPortal([
+      itemMultiple(true, ["validado", "por_corregir"]),
+    ]);
+
+    expect(conCorreccion).toEqual({
+      totalObligatorios: 1,
+      cargados: 1,
+      listos: 0,
+      porCorregir: 1,
+      completos: false,
+    });
+
+    const unoPendiente = resumenDocumentosPortal([
+      itemMultiple(true, ["recibido", "pendiente"]),
+    ]);
+
+    expect(unoPendiente.cargados).toBe(1);
+    expect(unoPendiente.listos).toBe(0);
+    expect(unoPendiente.completos).toBe(false);
   });
 
   it("reconoce estados listos", () => {
@@ -278,6 +338,7 @@ describe("cierre del portal", () => {
       formulario: {
         obligatorios: evaluarObligatoriosCaptura({
           nombre: "Ana",
+          celular: "5512345678",
           correo: "ana@ejemplo.com",
         }),
         sincronizado: true,
@@ -302,6 +363,7 @@ describe("cierre del portal", () => {
           ...base.formulario,
           obligatorios: evaluarObligatoriosCaptura({
             nombre: "",
+            celular: "5512345678",
             correo: "ana@ejemplo.com",
           }),
         },

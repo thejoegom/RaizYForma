@@ -59,6 +59,7 @@ export const ESTADO_PAQUETE_BADGE_CLASSES: Record<string, string> = {
 
 export type ItemRevision = {
   id: string;
+  grupoId: string;
   documentoId: string | null;
   tipoDocumentoId: string;
   codigo: string;
@@ -103,6 +104,7 @@ export type ActorRevisionEntrada = {
   tipo_persona: string;
   nombre: string;
   extranjero: boolean;
+  datos?: unknown;
 };
 
 export type ResumenRevision = {
@@ -149,34 +151,61 @@ export function construirActorRevision(
       !documento.actor_id || documento.actor_id === actor.id,
   );
 
-  const items = [...tiposDocumento]
-    .sort((a, b) => a.orden - b.orden)
-    .filter((tipo) => aplicaDocumento(tipo, actor))
-    .map((tipo) => {
-      const documento =
-        documentosActor.find(
-          (item) => item.tipo_documento_id === tipo.id,
-        ) ?? null;
+  const items: ItemRevision[] = [];
 
-      return {
-        id: documento?.id ?? `${actor.id}:${tipo.id}`,
-        documentoId: documento?.id ?? null,
+  for (const tipo of [...tiposDocumento]
+    .sort((a, b) => a.orden - b.orden)
+    .filter((tipo) => aplicaDocumento(tipo, actor))) {
+    const grupoId = `${actor.id}:${tipo.id}`;
+    const documentosTipo = documentosActor
+      .filter((documento) => documento.tipo_documento_id === tipo.id)
+      .sort((a, b) => {
+        const fechaA = a.created_at ?? a.updated_at ?? "";
+        const fechaB = b.created_at ?? b.updated_at ?? "";
+        return fechaA.localeCompare(fechaB) || a.id.localeCompare(b.id);
+      });
+
+    if (documentosTipo.length === 0) {
+      items.push({
+        id: grupoId,
+        grupoId,
+        documentoId: null,
         tipoDocumentoId: tipo.id,
         codigo: tipo.codigo,
         nombre: tipo.nombre,
         descripcion: descripcionDocumentoVisible(tipo.descripcion, actor.rol),
         obligatorio: tipo.obligatorio,
-        estado: documento?.estado ?? "pendiente",
-        nombreArchivo: documento?.nombre_archivo ?? null,
-        mime: documento?.mime ?? null,
-        tamanoBytes: documento?.tamano_bytes ?? null,
-        notaRevision: documento?.nota_revision ?? null,
-        subidoAt: documento
-          ? (documento.updated_at ?? documento.created_at ?? null)
-          : null,
-        urlFirmada: documento?.urlFirmada ?? null,
-      };
-    });
+        estado: "pendiente",
+        nombreArchivo: null,
+        mime: null,
+        tamanoBytes: null,
+        notaRevision: null,
+        subidoAt: null,
+        urlFirmada: null,
+      });
+      continue;
+    }
+
+    for (const documento of documentosTipo) {
+      items.push({
+        id: documento.id,
+        grupoId,
+        documentoId: documento.id,
+        tipoDocumentoId: tipo.id,
+        codigo: tipo.codigo,
+        nombre: tipo.nombre,
+        descripcion: descripcionDocumentoVisible(tipo.descripcion, actor.rol),
+        obligatorio: tipo.obligatorio,
+        estado: documento.estado,
+        nombreArchivo: documento.nombre_archivo,
+        mime: documento.mime,
+        tamanoBytes: documento.tamano_bytes,
+        notaRevision: documento.nota_revision,
+        subidoAt: documento.updated_at ?? documento.created_at ?? null,
+        urlFirmada: documento.urlFirmada ?? null,
+      });
+    }
+  }
 
   return {
     id: actor.id,
@@ -191,7 +220,6 @@ export function construirActorRevision(
 export function resumirRevision(
   items: ReadonlyArray<ItemRevision>,
 ): ResumenRevision {
-  let total = 0;
   let totalObligatorios = 0;
   let obligatoriosCargados = 0;
   let obligatoriosValidados = 0;
@@ -200,18 +228,15 @@ export function resumirRevision(
   let porCorregir = 0;
   let sinArchivo = 0;
 
-  for (const item of items) {
-    total += 1;
-    const tieneArchivo = item.documentoId !== null;
+  const grupos = new Map<string, ItemRevision[]>();
 
-    if (item.obligatorio) {
-      totalObligatorios += 1;
-      if (tieneArchivo) {
-        obligatoriosCargados += 1;
-      }
-      if (item.estado === "validado") {
-        obligatoriosValidados += 1;
-      }
+  for (const item of items) {
+    const grupoId = item.grupoId || item.id;
+    const grupo = grupos.get(grupoId);
+    if (grupo) {
+      grupo.push(item);
+    } else {
+      grupos.set(grupoId, [item]);
     }
 
     if (item.estado === "recibido") {
@@ -223,10 +248,30 @@ export function resumirRevision(
     if (item.estado === "por_corregir") {
       porCorregir += 1;
     }
-    if (!tieneArchivo) {
+    if (item.documentoId === null) {
       sinArchivo += 1;
     }
   }
+
+  for (const grupoItems of grupos.values()) {
+    const obligatorio = grupoItems.some((item) => item.obligatorio);
+    const archivos = grupoItems.filter((item) => item.documentoId !== null);
+
+    if (!obligatorio) {
+      continue;
+    }
+
+    totalObligatorios += 1;
+
+    if (archivos.length > 0) {
+      obligatoriosCargados += 1;
+      if (archivos.every((item) => item.estado === "validado")) {
+        obligatoriosValidados += 1;
+      }
+    }
+  }
+
+  const total = grupos.size;
 
   const porcentajeObligatorios =
     totalObligatorios > 0

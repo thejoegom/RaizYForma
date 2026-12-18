@@ -140,4 +140,48 @@ describe("paquete", () => {
       .async("uint8array");
     expect(Buffer.from(docBytes)).toEqual(Buffer.from(pdf));
   });
+
+  it("evita rutas duplicadas en el ZIP con sufijos -2, -3 y las refleja en datos.json", async () => {
+    const documento = paquete.actores[0].documentos[0];
+    const paqueteDuplicado: PaqueteData = {
+      ...paquete,
+      actores: [
+        {
+          ...paquete.actores[0],
+          documentos: [
+            documento,
+            { ...documento, hash: "def" },
+            { ...documento, hash: "ghi" },
+          ],
+        },
+      ],
+    };
+
+    const zipBytes = await crearPaqueteZip(paqueteDuplicado);
+    const zip = await JSZip.loadAsync(zipBytes);
+    const nombres = Object.keys(zip.files);
+
+    expect(nombres).toContain(
+      "documentos/arrendador/ine_pasaporte-ine.pdf",
+    );
+    expect(nombres).toContain(
+      "documentos/arrendador/ine_pasaporte-ine-2.pdf",
+    );
+    expect(nombres).toContain(
+      "documentos/arrendador/ine_pasaporte-ine-3.pdf",
+    );
+
+    const datos = JSON.parse(
+      await zip.file("datos.json")!.async("string"),
+    );
+    expect(
+      datos.actores[0].documentos.map(
+        (item: { ruta_zip: string }) => item.ruta_zip,
+      ),
+    ).toEqual([
+      "documentos/arrendador/ine_pasaporte-ine.pdf",
+      "documentos/arrendador/ine_pasaporte-ine-2.pdf",
+      "documentos/arrendador/ine_pasaporte-ine-3.pdf",
+    ]);
+  });
 });

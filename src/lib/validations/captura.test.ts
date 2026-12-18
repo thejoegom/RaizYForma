@@ -30,6 +30,60 @@ describe("validarCaptura", () => {
     }
   });
 
+  it("exige celular obligatorio en los tres actores", () => {
+    const casos = [
+      validarCaptura("arrendador", "fisica", {
+        ...base,
+        celular: " ",
+        datos: {},
+        inmueble: { tipo_inmueble: "habitacional", monto_renta: 10000 },
+      }),
+      validarCaptura("inquilino", "fisica", {
+        ...base,
+        celular: "",
+        datos: { referencias },
+      }),
+      validarCaptura("fiador", "moral", {
+        ...base,
+        celular: "",
+        datos: {},
+      }),
+    ];
+
+    for (const result of casos) {
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toBe("El celular es obligatorio.");
+      }
+    }
+  });
+
+  it("arrendador no conserva los campos de información adicional eliminados", () => {
+    const result = validarCaptura("arrendador", "fisica", {
+      ...base,
+      datos: {
+        rfc: "PEGA800101ABC",
+        ingresos_mensuales: "50000",
+        otros_ingresos: "1000",
+        jefe_inmediato_nombre: "Jefe",
+        jefe_inmediato_telefono: "5500000000",
+      },
+      inmueble: { tipo_inmueble: "habitacional", monto_renta: 10000 },
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok && result.parsed.tipo === "arrendador") {
+      const datos = result.parsed.data.datos as unknown as Record<
+        string,
+        unknown
+      >;
+      expect(datos).not.toHaveProperty("ingresos_mensuales");
+      expect(datos).not.toHaveProperty("otros_ingresos");
+      expect(datos).not.toHaveProperty("jefe_inmediato_nombre");
+      expect(datos).not.toHaveProperty("jefe_inmediato_telefono");
+    }
+  });
+
   it("rechaza el arrendador sin inmueble", () => {
     const result = validarCaptura("arrendador", "fisica", {
       ...base,
@@ -143,5 +197,59 @@ describe("validarCaptura", () => {
       inmueble: { tipo_inmueble: "habitacional", monto_renta: 10000 },
     });
     expect(result.ok).toBe(false);
+  });
+
+  it("exige tipo de garantía al fiador persona física", () => {
+    const result = validarCaptura("fiador", "fisica", {
+      ...base,
+      datos: { referencias },
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe("Selecciona el tipo de garantía del fiador.");
+    }
+  });
+
+  it("exige dirección de la propiedad en garantía cuando el fiador elige propiedad", () => {
+    const sinDireccion = validarCaptura("fiador", "fisica", {
+      ...base,
+      datos: {
+        referencias,
+        garantia_tipo: "propiedad",
+        propiedad_garantia_direccion: "   ",
+      },
+    });
+
+    expect(sinDireccion.ok).toBe(false);
+    if (!sinDireccion.ok) {
+      expect(sinDireccion.error).toContain("dirección de la propiedad");
+    }
+
+    const conDireccion = validarCaptura("fiador", "fisica", {
+      ...base,
+      datos: {
+        referencias,
+        garantia_tipo: "propiedad",
+        propiedad_garantia_direccion: "Av. Reforma 100, CDMX",
+      },
+    });
+
+    expect(conDireccion.ok).toBe(true);
+  });
+
+  it("acepta fiador con garantía de ingresos sin dirección de propiedad", () => {
+    const result = validarCaptura("fiador", "fisica", {
+      ...base,
+      datos: {
+        referencias,
+        garantia_tipo: "ingresos",
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok && result.parsed.tipo === "fisica") {
+      expect(result.parsed.data.datos.garantia_tipo).toBe("ingresos");
+    }
   });
 });

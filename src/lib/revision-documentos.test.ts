@@ -27,6 +27,8 @@ const TIPOS: TipoDocumentoAplicable[] = [
     requiere_extranjero: false,
     activo: true,
     orden: 10,
+    condicion: null,
+    permite_multiples: false,
   },
   {
     id: "t-ingresos",
@@ -40,6 +42,8 @@ const TIPOS: TipoDocumentoAplicable[] = [
     requiere_extranjero: false,
     activo: true,
     orden: 60,
+    condicion: "fiador_ingresos",
+    permite_multiples: true,
   },
   {
     id: "t-garantia",
@@ -53,6 +57,8 @@ const TIPOS: TipoDocumentoAplicable[] = [
     requiere_extranjero: false,
     activo: true,
     orden: 70,
+    condicion: null,
+    permite_multiples: false,
   },
 ];
 
@@ -78,6 +84,7 @@ const FIADOR = {
   tipo_persona: "fisica",
   nombre: "Carla Fiadora",
   extranjero: false,
+  datos: { garantia_tipo: "ingresos" },
 };
 
 const DOC_INQ_INE: DocumentoRevisionCrudo = {
@@ -139,6 +146,7 @@ describe("construirActorRevision", () => {
     ]);
     expect(inquilino.items[0]).toMatchObject({
       id: "doc-1",
+      grupoId: "actor-inq:t-ine",
       documentoId: "doc-1",
       estado: "recibido",
       nombreArchivo: "ine-frente.pdf",
@@ -147,6 +155,7 @@ describe("construirActorRevision", () => {
       urlFirmada: "https://firma/doc-1",
     });
     expect(inquilino.items[1]).toMatchObject({
+      grupoId: "actor-inq:t-ingresos",
       estado: "validado",
       subidoAt: "2026-12-14T10:00:00Z",
     });
@@ -157,11 +166,42 @@ describe("construirActorRevision", () => {
 
     expect(arrendador.items).toHaveLength(1);
     expect(arrendador.items[0]).toMatchObject({
+      grupoId: "actor-arr:t-ine",
       documentoId: null,
       estado: "pendiente",
       nombreArchivo: null,
     });
     expect(arrendador.items[0].id).toBe("actor-arr:t-ine");
+  });
+
+  it("genera un item por archivo cuando un requisito permite múltiples", () => {
+    const docsMultiple: DocumentoRevisionCrudo[] = [
+      DOC_INQ_INE,
+      {
+        ...DOC_INQ_INGRESOS,
+        id: "doc-2-b",
+        nombre_archivo: "ingresos-2.pdf",
+        estado: "recibido",
+        created_at: "2026-12-15T10:00:00Z",
+      },
+      DOC_INQ_INGRESOS,
+    ];
+    const inquilino = construirActorRevision(
+      INQUILINO,
+      TIPOS,
+      docsMultiple,
+    );
+
+    expect(inquilino.items.map((item) => item.id)).toEqual([
+      "doc-1",
+      "doc-2",
+      "doc-2-b",
+    ]);
+    expect(
+      inquilino.items
+        .filter((item) => item.grupoId === "actor-inq:t-ingresos")
+        .map((item) => item.nombreArchivo),
+    ).toEqual(["ingresos.pdf", "ingresos-2.pdf"]);
   });
 
   it("limpia descripciones y oculta la nota de fiador al inquilino", () => {
@@ -227,6 +267,45 @@ describe("resumen y conteos", () => {
       por_corregir: 1,
       sin_archivo: 3,
     });
+  });
+
+  it("resume obligatorios por grupo sin inflar el total con varios archivos", () => {
+    const itemsMultiple = [
+      {
+        ...ACTORES[1].items[0],
+        id: "doc-1",
+        grupoId: "grupo-ine",
+        documentoId: "doc-1",
+        estado: "validado",
+        obligatorio: true,
+      },
+      {
+        ...ACTORES[1].items[1],
+        id: "doc-2a",
+        grupoId: "grupo-ingresos",
+        documentoId: "doc-2a",
+        estado: "validado",
+        obligatorio: true,
+      },
+      {
+        ...ACTORES[1].items[1],
+        id: "doc-2b",
+        grupoId: "grupo-ingresos",
+        documentoId: "doc-2b",
+        estado: "recibido",
+        obligatorio: true,
+      },
+    ];
+
+    const resumen = resumirRevision(itemsMultiple);
+
+    expect(resumen.total).toBe(2);
+    expect(resumen.totalObligatorios).toBe(2);
+    expect(resumen.obligatoriosCargados).toBe(2);
+    expect(resumen.obligatoriosValidados).toBe(1);
+    expect(resumen.porRevisar).toBe(1);
+    expect(resumen.validados).toBe(2);
+    expect(resumen.completoYValidado).toBe(false);
   });
 });
 

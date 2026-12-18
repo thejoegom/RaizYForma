@@ -71,7 +71,7 @@ export async function GET(
   const { data: tiposDocumento } = await admin
     .from("tipos_documento")
     .select(
-      "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden",
+      "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden, condicion, permite_multiples",
     )
     .eq("activo", true)
     .order("orden", { ascending: true });
@@ -102,56 +102,80 @@ export async function GET(
   const actoresPaquete: PaqueteActor[] = [];
 
   for (const actor of actoresOrdenados) {
-    const checklist = (tiposDocumento ?? [])
-      .filter((tipo) => aplicaDocumento(tipo, actor))
-      .map((tipo) => {
-        const documento =
-          documentos.find(
-            (item) =>
-              item.actor_id === actor.id &&
-              item.tipo_documento_id === tipo.id,
-          ) ?? null;
-
-        return { tipo, documento };
-      });
+    const tiposAplicables = (tiposDocumento ?? []).filter((tipo) =>
+      aplicaDocumento(tipo, actor),
+    );
 
     const documentosPaquete: PaqueteDocumento[] = [];
 
-    for (const { tipo, documento } of checklist) {
-      let contenido: Uint8Array | null = null;
-      const archivoPath = documento?.archivo_path ?? null;
+    for (const tipo of tiposAplicables) {
+      const documentosTipo = documentos
+        .filter(
+          (item) =>
+            item.actor_id === actor.id &&
+            item.tipo_documento_id === tipo.id,
+        )
+        .sort((a, b) => a.id.localeCompare(b.id));
 
-      if (documento?.archivo_path) {
-        const { data: archivo, error: downloadError } = await admin.storage
-          .from("documentos")
-          .download(documento.archivo_path);
-
-        if (downloadError || !archivo) {
-          incidencias.push(
-            `No se pudo descargar el documento "${tipo.nombre}" de ${actor.nombre} (${actor.rol}): ${
-              downloadError?.message ?? "archivo no disponible"
-            }.`,
-          );
-        } else {
-          contenido = new Uint8Array(await archivo.arrayBuffer());
-        }
+      if (documentosTipo.length === 0) {
+        documentosPaquete.push({
+          codigo: tipo.codigo,
+          nombre_tipo: tipo.nombre,
+          descripcion: descripcionDocumentoVisible(tipo.descripcion, actor.rol),
+          obligatorio: tipo.obligatorio,
+          estado: "pendiente",
+          nombre_archivo: null,
+          mime: null,
+          tamano_bytes: null,
+          hash: null,
+          nota_revision: null,
+          reviewed_at: null,
+          archivo_path: null,
+          contenido: null,
+        });
+        continue;
       }
 
-      documentosPaquete.push({
-        codigo: tipo.codigo,
-        nombre_tipo: tipo.nombre,
-        descripcion: descripcionDocumentoVisible(tipo.descripcion, actor.rol),
-        obligatorio: tipo.obligatorio,
-        estado: documento?.estado ?? "pendiente",
-        nombre_archivo: documento?.nombre_archivo ?? null,
-        mime: documento?.mime ?? null,
-        tamano_bytes: documento?.tamano_bytes ?? null,
-        hash: documento?.hash ?? null,
-        nota_revision: documento?.nota_revision ?? null,
-        reviewed_at: documento?.reviewed_at ?? null,
-        archivo_path: archivoPath,
-        contenido,
-      });
+      for (const documento of documentosTipo) {
+        let contenido: Uint8Array | null = null;
+        const archivoPath = documento.archivo_path ?? null;
+
+        if (documento.archivo_path) {
+          const { data: archivo, error: downloadError } = await admin.storage
+            .from("documentos")
+            .download(documento.archivo_path);
+
+          if (downloadError || !archivo) {
+            incidencias.push(
+              `No se pudo descargar el documento "${tipo.nombre}"${
+                documento.nombre_archivo
+                  ? ` (${documento.nombre_archivo})`
+                  : ""
+              } de ${actor.nombre} (${actor.rol}): ${
+                downloadError?.message ?? "archivo no disponible"
+              }.`,
+            );
+          } else {
+            contenido = new Uint8Array(await archivo.arrayBuffer());
+          }
+        }
+
+        documentosPaquete.push({
+          codigo: tipo.codigo,
+          nombre_tipo: tipo.nombre,
+          descripcion: descripcionDocumentoVisible(tipo.descripcion, actor.rol),
+          obligatorio: tipo.obligatorio,
+          estado: documento.estado,
+          nombre_archivo: documento.nombre_archivo,
+          mime: documento.mime,
+          tamano_bytes: documento.tamano_bytes,
+          hash: documento.hash,
+          nota_revision: documento.nota_revision,
+          reviewed_at: documento.reviewed_at,
+          archivo_path: archivoPath,
+          contenido,
+        });
+      }
     }
 
     const datosActor =

@@ -50,6 +50,7 @@ export function PortalActor({
   const [formulario, setFormulario] = useState<EstadoFormularioPortal>(() => ({
     obligatorios: evaluarObligatoriosCaptura({
       nombre: actor.nombre,
+      celular: actor.celular ?? "",
       correo: actor.correo ?? "",
     }),
     sincronizado: true,

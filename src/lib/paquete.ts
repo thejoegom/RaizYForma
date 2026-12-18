@@ -117,12 +117,54 @@ function rutaZipDocumento(
   return `documentos/${rol}/${documento.codigo}-${nombre}`;
 }
 
-function construirDatosJson(paquete: PaqueteData) {
+function separarExtension(ruta: string): [string, string] {
+  const ultimoSlash = ruta.lastIndexOf("/");
+  const ultimoPunto = ruta.lastIndexOf(".");
+
+  if (ultimoPunto <= ultimoSlash) {
+    return [ruta, ""];
+  }
+
+  return [ruta.slice(0, ultimoPunto), ruta.slice(ultimoPunto)];
+}
+
+function construirRutasZip(paquete: PaqueteData): Array<Array<string | null>> {
+  const usadas = new Set<string>();
+
+  return paquete.actores.map((actor) =>
+    actor.documentos.map((documento) => {
+      const base = rutaZipDocumento(actor.rol, documento);
+
+      if (!base) {
+        return null;
+      }
+
+      let ruta = base;
+
+      if (usadas.has(ruta)) {
+        const [sinExtension, extension] = separarExtension(base);
+        let numero = 2;
+        do {
+          ruta = `${sinExtension}-${numero}${extension}`;
+          numero += 1;
+        } while (usadas.has(ruta));
+      }
+
+      usadas.add(ruta);
+      return ruta;
+    }),
+  );
+}
+
+function construirDatosJson(
+  paquete: PaqueteData,
+  rutas: Array<Array<string | null>>,
+) {
   return {
     generado_at: paquete.generado_at,
     generado_por: paquete.generado_por,
     expediente: paquete.expediente,
-    actores: paquete.actores.map((actor) => ({
+    actores: paquete.actores.map((actor, actorIndice) => ({
       rol: actor.rol,
       tipo_persona: actor.tipo_persona,
       nombre: actor.nombre,
@@ -132,13 +174,13 @@ function construirDatosJson(paquete: PaqueteData) {
       aviso_privacidad_aceptado_at: actor.aviso_privacidad_aceptado_at,
       aviso_privacidad_version: actor.aviso_privacidad_version,
       datos: actor.datos,
-      documentos: actor.documentos.map((documento) => ({
+      documentos: actor.documentos.map((documento, documentoIndice) => ({
         codigo: documento.codigo,
         nombre_tipo: documento.nombre_tipo,
         obligatorio: documento.obligatorio,
         estado: documento.estado,
         nombre_archivo: documento.nombre_archivo,
-        ruta_zip: rutaZipDocumento(actor.rol, documento),
+        ruta_zip: rutas[actorIndice]?.[documentoIndice] ?? null,
         mime: documento.mime,
         tamano_bytes: documento.tamano_bytes,
         hash: documento.hash,
@@ -181,6 +223,8 @@ const ETIQUETAS_DATOS: Record<string, string> = {
   antiguedad: "Antigüedad",
   direccion_csf: "Dirección según CSF",
   utilidad_inmueble: "Utilidad del inmueble",
+  garantia_tipo: "Tipo de garantía",
+  propiedad_garantia_direccion: "Dirección de la propiedad en garantía",
   referencias: "Referencias",
 };
 
@@ -207,6 +251,10 @@ const VALORES_DATOS: Record<string, Record<string, string>> = {
   servicios_pagados_por: {
     inquilino: "Los paga el inquilino",
     renta: "Los cubre la renta",
+  },
+  garantia_tipo: {
+    propiedad: "Propiedad en garantía",
+    ingresos: "Ingresos",
   },
 };
 
@@ -618,26 +666,30 @@ export async function crearPaqueteZip(
 ): Promise<Uint8Array> {
   const zip = new JSZip();
   const ficha = await crearFichaPdf(paquete);
+  const rutas = construirRutasZip(paquete);
 
   zip.file("ficha.pdf", ficha);
   zip.file(
     "datos.json",
-    JSON.stringify(construirDatosJson(paquete), null, 2),
+    JSON.stringify(construirDatosJson(paquete, rutas), null, 2),
   );
   zip.file(
     "historial_estatus.json",
     JSON.stringify(paquete.historial, null, 2),
   );
 
-  for (const actor of paquete.actores) {
-    for (const documento of actor.documentos) {
-      if (!documento.contenido) {
-        continue;
-      }
+  for (let actorIndice = 0; actorIndice < paquete.actores.length; actorIndice += 1) {
+    const actor = paquete.actores[actorIndice];
 
-      const ruta = rutaZipDocumento(actor.rol, documento);
+    for (
+      let documentoIndice = 0;
+      documentoIndice < actor.documentos.length;
+      documentoIndice += 1
+    ) {
+      const documento = actor.documentos[documentoIndice];
+      const ruta = rutas[actorIndice]?.[documentoIndice];
 
-      if (ruta) {
+      if (documento.contenido && ruta) {
         zip.file(ruta, documento.contenido);
       }
     }

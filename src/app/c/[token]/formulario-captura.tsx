@@ -10,6 +10,7 @@ import {
   Save,
   type LucideIcon,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -82,6 +83,12 @@ const OCUPACION_OPTIONS: Opcion[] = [
 const INMUEBLE_OPTIONS: Opcion[] = [
   { value: "habitacional", label: "Habitacional" },
   { value: "comercial", label: "Comercial" },
+];
+
+const GARANTIA_OPTIONS: Opcion[] = [
+  { value: "", label: "Selecciona…" },
+  { value: "propiedad", label: "Propiedad en garantía" },
+  { value: "ingresos", label: "Ingresos" },
 ];
 
 type CampoTextoProps = {
@@ -181,6 +188,8 @@ function CampoSelect({
   required?: boolean;
   onValueChange?: (value: string) => void;
 }) {
+  const hintId = `${id}-hint`;
+
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>
@@ -192,6 +201,7 @@ function CampoSelect({
         name={name}
         defaultValue={defaultValue}
         required={required}
+        aria-describedby={hint ? hintId : undefined}
         onChange={(event) => onValueChange?.(event.target.value)}
         className="text-base md:text-sm"
       >
@@ -201,7 +211,11 @@ function CampoSelect({
           </option>
         ))}
       </Select>
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      {hint ? (
+        <p id={hintId} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -575,10 +589,16 @@ export function FormularioCaptura({
   hoy: string;
   onEstadoChange?: (estado: EstadoFormularioPortal) => void;
 }) {
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const timerRef = useRef<number | null>(null);
   const enVueloRef = useRef(false);
   const clabeInvalidaRef = useRef(false);
+  const ultimoGuardadoRef = useRef({
+    extranjero: actor.extranjero,
+    ocupacion: datoTexto(actor.datos, "ocupacion"),
+    garantiaTipo: datoTexto(actor.datos, "garantia_tipo"),
+  });
 
   const [estado, setEstado] = useState<
     "idle" | "dirty" | "saving" | "saved" | "error"
@@ -591,10 +611,14 @@ export function FormularioCaptura({
   const [mantenimientoIncluido, setMantenimientoIncluido] = useState(() =>
     datoTexto(actor.datos, "mantenimiento_incluido"),
   );
+  const [garantiaTipo, setGarantiaTipo] = useState(() =>
+    datoTexto(actor.datos, "garantia_tipo"),
+  );
   const [clabeInvalida, setClabeInvalida] = useState(false);
   const [obligatorios, setObligatorios] = useState(() =>
     evaluarObligatoriosCaptura({
       nombre: actor.nombre,
+      celular: actor.celular ?? "",
       correo: actor.correo ?? "",
     }),
   );
@@ -622,6 +646,7 @@ export function FormularioCaptura({
     const formData = new FormData(formRef.current);
     const siguiente = evaluarObligatoriosCaptura({
       nombre: valorFormulario(formData, "nombre"),
+      celular: valorFormulario(formData, "celular"),
       correo: valorFormulario(formData, "correo"),
     });
 
@@ -692,6 +717,28 @@ export function FormularioCaptura({
 
       setGuardadoAt(result.guardadoAt);
 
+      const valoresGuardados = {
+        extranjero: payload.extranjero ?? false,
+        ocupacion:
+          typeof payload.datos.ocupacion === "string"
+            ? payload.datos.ocupacion
+            : "",
+        garantiaTipo:
+          typeof payload.datos.garantia_tipo === "string"
+            ? payload.datos.garantia_tipo
+            : "",
+      };
+      const anterior = ultimoGuardadoRef.current;
+      const cambioChecklist =
+        anterior.extranjero !== valoresGuardados.extranjero ||
+        anterior.ocupacion !== valoresGuardados.ocupacion ||
+        anterior.garantiaTipo !== valoresGuardados.garantiaTipo;
+      ultimoGuardadoRef.current = valoresGuardados;
+
+      if (cambioChecklist) {
+        router.refresh();
+      }
+
       if (timerRef.current !== null || clabeInvalidaRef.current) {
         setEstado("dirty");
       } else {
@@ -746,6 +793,7 @@ export function FormularioCaptura({
   const referencias = datoReferencias(datos);
 
   const esArrendador = actor.rol === "arrendador";
+  const esFiador = actor.rol === "fiador";
   const esPersonaFisica = actor.tipo_persona === "fisica";
   const esMoral = actor.tipo_persona === "moral";
   const mostrarConyuge =
@@ -837,6 +885,7 @@ export function FormularioCaptura({
             label="Teléfono celular"
             type="tel"
             defaultValue={actor.celular ?? ""}
+            required
             placeholder="55 1234 5678"
             maxLength={30}
             inputMode="tel"
@@ -868,8 +917,8 @@ export function FormularioCaptura({
                 Soy extranjero(a) o la empresa es extranjera
               </span>
               <span className="block text-xs text-muted-foreground">
-                Si marcas esta opción, se solicitará tu forma migratoria en la
-                carga de documentos.
+                Si marcas esta opción, se solicitará tu pasaporte en la carga de
+                documentos.
               </span>
             </span>
           </label>
@@ -1044,48 +1093,6 @@ export function FormularioCaptura({
             </div>
           </section>
 
-          <section className="space-y-4 rounded-xl border bg-card p-4 shadow-card sm:p-6">
-            <div className="space-y-1">
-              <h2 className="font-heading text-xl font-semibold">
-                Información adicional (opcional)
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Datos opcionales que ayudan a completar el perfil del
-                propietario.
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <CampoMoneda
-                id="datos_ingresos_mensuales"
-                name="datos_ingresos_mensuales"
-                label="Ingresos mensuales comprobables"
-                defaultValue={valor("ingresos_mensuales")}
-              />
-              <CampoMoneda
-                id="datos_otros_ingresos"
-                name="datos_otros_ingresos"
-                label="Otros ingresos"
-                defaultValue={valor("otros_ingresos")}
-              />
-              <CampoTexto
-                id="datos_jefe_inmediato_nombre"
-                name="datos_jefe_inmediato_nombre"
-                label="Nombre del jefe inmediato"
-                defaultValue={valor("jefe_inmediato_nombre")}
-                maxLength={200}
-              />
-              <CampoTexto
-                id="datos_jefe_inmediato_telefono"
-                name="datos_jefe_inmediato_telefono"
-                label="Teléfono del jefe inmediato"
-                type="tel"
-                defaultValue={valor("jefe_inmediato_telefono")}
-                placeholder="55 1234 5678"
-                maxLength={30}
-                inputMode="tel"
-              />
-            </div>
-          </section>
         </>
       ) : null}
 
@@ -1127,13 +1134,15 @@ export function FormularioCaptura({
                 defaultDuracion={valor("tiempo_viviendo")}
                 hoy={hoy}
               />
-              <CampoTexto
-                id="datos_motivo_cambio"
-                name="datos_motivo_cambio"
-                label="Motivo de cambio"
-                defaultValue={valor("motivo_cambio")}
-                maxLength={300}
-              />
+              {!esFiador ? (
+                <CampoTexto
+                  id="datos_motivo_cambio"
+                  name="datos_motivo_cambio"
+                  label="Motivo de cambio"
+                  defaultValue={valor("motivo_cambio")}
+                  maxLength={300}
+                />
+              ) : null}
               <CampoSelect
                 id="datos_estado_civil"
                 name="datos_estado_civil"
@@ -1163,26 +1172,66 @@ export function FormularioCaptura({
                   />
                 </>
               ) : null}
-              <CampoTexto
-                id="datos_personas_ocuparan"
-                name="datos_personas_ocuparan"
-                label="Cantidad de personas que ocuparán el inmueble"
-                type="number"
-                defaultValue={valor("personas_ocuparan")}
-                min={1}
-                max={99}
-                inputMode="numeric"
-              />
-              <CampoTextarea
-                id="datos_mascotas"
-                name="datos_mascotas"
-                label="Mascotas (cantidad y características; si no tienes, indica 'No')"
-                defaultValue={valor("mascotas")}
-                maxLength={500}
-              />
+              {!esFiador ? (
+                <>
+                  <CampoTexto
+                    id="datos_personas_ocuparan"
+                    name="datos_personas_ocuparan"
+                    label="Cantidad de personas que ocuparán el inmueble"
+                    type="number"
+                    defaultValue={valor("personas_ocuparan")}
+                    min={1}
+                    max={99}
+                    inputMode="numeric"
+                  />
+                  <CampoTextarea
+                    id="datos_mascotas"
+                    name="datos_mascotas"
+                    label="Mascotas (cantidad y características; si no tienes, indica 'No')"
+                    defaultValue={valor("mascotas")}
+                    maxLength={500}
+                  />
+                </>
+              ) : null}
             </div>
           </section>
 
+          {esFiador ? (
+            <section className="space-y-4 rounded-xl border bg-card p-4 shadow-card sm:p-6">
+              <h2 className="font-heading text-xl font-semibold">Garantía</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <CampoSelect
+                  id="datos_garantia_tipo"
+                  name="datos_garantia_tipo"
+                  label="Tipo de garantía"
+                  defaultValue={valor("garantia_tipo")}
+                  options={GARANTIA_OPTIONS}
+                  required
+                  onValueChange={setGarantiaTipo}
+                />
+              </div>
+            </section>
+          ) : null}
+
+          {esFiador && garantiaTipo === "propiedad" ? (
+            <section className="space-y-4 rounded-xl border bg-card p-4 shadow-card sm:p-6">
+              <h2 className="font-heading text-xl font-semibold">
+                Propiedad en garantía
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <CampoTexto
+                  id="datos_propiedad_garantia_direccion"
+                  name="datos_propiedad_garantia_direccion"
+                  label="Dirección de la propiedad en garantía"
+                  defaultValue={valor("propiedad_garantia_direccion")}
+                  required
+                  maxLength={500}
+                />
+              </div>
+            </section>
+          ) : null}
+
+          {!esFiador || garantiaTipo === "ingresos" ? (
           <section className="space-y-4 rounded-xl border bg-card p-4 shadow-card sm:p-6">
             <h2 className="font-heading text-xl font-semibold">
               Datos financieros
@@ -1194,6 +1243,11 @@ export function FormularioCaptura({
                 label="Ocupación"
                 defaultValue={valor("ocupacion")}
                 options={OCUPACION_OPTIONS}
+                hint={
+                  actor.rol === "inquilino"
+                    ? "Si eres Independiente, se solicitará tu constancia de situación fiscal actualizada."
+                    : undefined
+                }
               />
               <CampoTexto
                 id="datos_lugar_trabajo"
@@ -1255,6 +1309,7 @@ export function FormularioCaptura({
               />
             </div>
           </section>
+          ) : null}
 
           <section className="space-y-4 rounded-xl border bg-card p-4 shadow-card sm:p-6">
             <h2 className="font-heading text-xl font-semibold">

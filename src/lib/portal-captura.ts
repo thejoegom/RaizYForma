@@ -4,26 +4,31 @@ export type EstadoObligatoriosCaptura = {
   total: number;
   llenos: number;
   completos: boolean;
-  faltantes: Array<"nombre" | "correo">;
+  faltantes: Array<"nombre" | "celular" | "correo">;
 };
 
 const CORREO_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function evaluarObligatoriosCaptura(entrada: {
   nombre: string;
+  celular: string;
   correo: string;
 }): EstadoObligatoriosCaptura {
-  const faltantes: Array<"nombre" | "correo"> = [];
+  const faltantes: Array<"nombre" | "celular" | "correo"> = [];
 
   if (!entrada.nombre.trim()) {
     faltantes.push("nombre");
+  }
+
+  if (!entrada.celular.trim()) {
+    faltantes.push("celular");
   }
 
   if (!CORREO_RE.test(entrada.correo.trim())) {
     faltantes.push("correo");
   }
 
-  const total = 2;
+  const total = 3;
 
   return {
     total,
@@ -73,7 +78,7 @@ export function formatHoraPortal(valor: string | null | undefined): string | nul
 
 export type ItemChecklistPortal = {
   obligatorio: boolean;
-  documento: { estado: string } | null;
+  documentos: ReadonlyArray<{ estado: string }>;
 };
 
 export type ResumenDocumentosPortal = {
@@ -97,17 +102,17 @@ export function resumenDocumentosPortal(
   let porCorregir = 0;
 
   for (const item of obligatorios) {
-    if (!item.documento) {
+    if (item.documentos.length === 0) {
       continue;
     }
 
     cargados += 1;
 
-    if (esDocumentoListo(item.documento.estado)) {
+    if (item.documentos.every((documento) => esDocumentoListo(documento.estado))) {
       listos += 1;
     }
 
-    if (item.documento.estado === "por_corregir") {
+    if (item.documentos.some((documento) => documento.estado === "por_corregir")) {
       porCorregir += 1;
     }
   }

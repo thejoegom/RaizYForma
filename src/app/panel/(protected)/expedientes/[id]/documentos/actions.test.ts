@@ -145,6 +145,7 @@ const ACTOR_ARRENDADOR: Respuesta = {
     rol: "arrendador",
     tipo_persona: "fisica",
     extranjero: false,
+    datos: {},
     expediente_id: EXPEDIENTE_ID,
   },
   error: null,
@@ -161,6 +162,18 @@ const TIPO_PREDIAL: Respuesta = {
     requiere_extranjero: false,
     activo: true,
     orden: 20,
+    condicion: null,
+    permite_multiples: false,
+  },
+  error: null,
+};
+
+const TIPO_INGRESOS_MULTIPLE: Respuesta = {
+  data: {
+    ...(TIPO_PREDIAL.data as Record<string, unknown>),
+    codigo: "comprobante_ingresos",
+    nombre: "Comprobante de ingresos",
+    permite_multiples: true,
   },
   error: null,
 };
@@ -435,6 +448,138 @@ describe("subirDocumentoManual", () => {
         archivo_path_anterior: "viejo/predial.pdf",
         estado_anterior: "validado",
       },
+    });
+  });
+
+  it("reemplaza un archivo específico cuando recibe documentoObjetivoId", async () => {
+    const mock = crearMock({
+      perfil: PERFIL_ADMIN,
+      expediente: EXPEDIENTE,
+      actor: ACTOR_ARRENDADOR,
+      tipo: TIPO_INGRESOS_MULTIPLE,
+      documentos: [
+        {
+          data: {
+            id: "doc-objetivo",
+            archivo_path: "viejo/ingresos-1.pdf",
+            estado: "validado",
+          },
+          error: null,
+        },
+        { data: null, error: null },
+      ],
+    });
+    configurar(mock);
+
+    const resultado = await subirDocumentoManual(
+      EXPEDIENTE_ID,
+      ACTOR_ID,
+      TIPO_ID,
+      crearFormData(archivoPdf("ingresos-reemplazo.pdf")),
+      "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    );
+
+    expect(resultado).toEqual({ ok: true });
+    expect(mock.estado.insertsDocumentos).toHaveLength(0);
+    expect(mock.estado.updates).toHaveLength(1);
+    expect(mock.estado.updates[0]).toMatchObject({
+      nombre_archivo: "ingresos-reemplazo.pdf",
+      estado: "recibido",
+    });
+    expect(mock.estado.auditorias[0]).toMatchObject({
+      accion: "reemplazar_documento_manual",
+      entidad_id: "doc-objetivo",
+      metadata: {
+        archivo_path_anterior: "viejo/ingresos-1.pdf",
+        documento_objetivo_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      },
+    });
+  });
+
+  it("inserta un archivo nuevo en requisitos que permiten múltiples", async () => {
+    const mock = crearMock({
+      perfil: PERFIL_ADMIN,
+      expediente: EXPEDIENTE,
+      actor: ACTOR_ARRENDADOR,
+      tipo: TIPO_INGRESOS_MULTIPLE,
+      documentos: [{ data: { id: "doc-nuevo" }, error: null }],
+    });
+    configurar(mock);
+
+    const resultado = await subirDocumentoManual(
+      EXPEDIENTE_ID,
+      ACTOR_ID,
+      TIPO_ID,
+      crearFormData(archivoPdf("ingresos-2.pdf")),
+    );
+
+    expect(resultado).toEqual({ ok: true });
+    expect(mock.estado.updates).toHaveLength(0);
+    expect(mock.estado.insertsDocumentos).toHaveLength(1);
+    expect(mock.estado.auditorias[0]).toMatchObject({
+      accion: "subir_documento_manual",
+      entidad_id: "doc-nuevo",
+    });
+  });
+
+  it("rechaza un documento objetivo que no pertenece al actor", async () => {
+    const mock = crearMock({
+      perfil: PERFIL_ADMIN,
+      expediente: EXPEDIENTE,
+      actor: ACTOR_ARRENDADOR,
+      tipo: TIPO_INGRESOS_MULTIPLE,
+      documentos: [{ data: null, error: null }],
+    });
+    configurar(mock);
+
+    const resultado = await subirDocumentoManual(
+      EXPEDIENTE_ID,
+      ACTOR_ID,
+      TIPO_ID,
+      crearFormData(archivoPdf()),
+      "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    );
+
+    expect(resultado).toEqual({
+      ok: false,
+      error: "Documento no encontrado.",
+    });
+    expect(mock.estado.pathsSubidos).toHaveLength(0);
+  });
+
+  it("evalúa la condición del catálogo con actor.datos", async () => {
+    const mock = crearMock({
+      perfil: PERFIL_ADMIN,
+      expediente: EXPEDIENTE,
+      actor: {
+        data: {
+          ...(ACTOR_ARRENDADOR.data as Record<string, unknown>),
+          rol: "fiador",
+          datos: { garantia_tipo: "ingresos" },
+        },
+        error: null,
+      },
+      tipo: {
+        data: {
+          ...(TIPO_PREDIAL.data as Record<string, unknown>),
+          roles_aplicables: ["arrendador", "fiador"],
+          condicion: "fiador_propiedad",
+        },
+        error: null,
+      },
+    });
+    configurar(mock);
+
+    const resultado = await subirDocumentoManual(
+      EXPEDIENTE_ID,
+      ACTOR_ID,
+      TIPO_ID,
+      crearFormData(archivoPdf()),
+    );
+
+    expect(resultado).toEqual({
+      ok: false,
+      error: "Este documento no aplica al actor.",
     });
   });
 

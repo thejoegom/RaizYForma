@@ -1034,12 +1034,14 @@ export function ExpedienteForm({ asesores }: { asesores: AsesorOption[] }) {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor={campoCelular}>Celular (opcional)</Label>
+                  <Label htmlFor={campoCelular}>Celular</Label>
                   <Input
                     id={campoCelular}
                     name={campoCelular}
                     type="tel"
                     placeholder="55 1234 5678"
+                    required
+                    aria-required="true"
                     maxLength={30}
                     autoComplete="off"
                     disabled={isPending}

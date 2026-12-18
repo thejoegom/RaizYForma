@@ -162,6 +162,7 @@ describe("mapeo de errores Zod a nombres de campo", () => {
     for (const key of ["arrendador", "inquilino", "fiador"]) {
       formData.set(`${key}_tipo_persona`, "fisica");
       formData.set(`${key}_nombre`, "");
+      formData.set(`${key}_celular`, "");
       formData.set(`${key}_correo`, "correo-invalido");
     }
 
@@ -175,9 +176,35 @@ describe("mapeo de errores Zod a nombres de campo", () => {
       expect(mapa.inquilino_correo).toBe(
         "El correo del actor no es válido.",
       );
+      expect(mapa.arrendador_celular).toBe("El celular es obligatorio.");
+      expect(mapa.inquilino_celular).toBe("El celular es obligatorio.");
+      expect(mapa.fiador_celular).toBe("El celular es obligatorio.");
       expect(mapa.fecha_terminacion).toBe(
         "La fecha de terminación debe ser igual o posterior a la fecha de inicio.",
       );
+    }
+  });
+
+  it("acepta el alta cuando los tres actores tienen celular", () => {
+    const formData = new FormData();
+    formData.set("tipo_inmueble", "habitacional");
+    formData.set("tipo_poliza", "basica");
+    formData.set("duracion_meses", "12");
+    formData.set("monto_renta", "$10,000");
+
+    for (const key of ["arrendador", "inquilino", "fiador"]) {
+      formData.set(`${key}_tipo_persona`, "fisica");
+      formData.set(`${key}_nombre`, `Actor ${key}`);
+      formData.set(`${key}_celular`, "55 1234 5678");
+      formData.set(`${key}_correo`, `${key}@example.com`);
+    }
+
+    const result = parseExpedienteFormData(formData);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.arrendador.celular).toBe("55 1234 5678");
+      expect(result.data.inquilino.celular).toBe("55 1234 5678");
+      expect(result.data.fiador.celular).toBe("55 1234 5678");
     }
   });
 });

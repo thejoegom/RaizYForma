@@ -101,7 +101,8 @@ export function calcularProgresoActor(
     );
 
     if (
-      documentosTipo.some(
+      documentosTipo.length > 0 &&
+      documentosTipo.every(
         (documento) =>
           documento.estado === "recibido" || documento.estado === "validado",
       )

@@ -99,7 +99,7 @@ export default async function CapturaPage({
   const { data: tiposDocumento } = await supabase
     .from("tipos_documento")
     .select(
-      "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden",
+      "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden, condicion, permite_multiples",
     )
     .eq("activo", true)
     .order("orden", { ascending: true });
@@ -127,13 +127,17 @@ export default async function CapturaPage({
         rol: actor.rol,
         tipo_persona: actor.tipo_persona,
         extranjero: actor.extranjero,
+        datos: actor.datos,
       }),
     )
     .map((tipo) => {
-      const documento =
-        documentosConUrl.find(
-          (item) => item.tipo_documento_id === tipo.id,
-        ) ?? null;
+      const documentosTipo = documentosConUrl
+        .filter((item) => item.tipo_documento_id === tipo.id)
+        .sort((a, b) => {
+          const fechaA = a.created_at ?? a.updated_at ?? "";
+          const fechaB = b.created_at ?? b.updated_at ?? "";
+          return fechaA.localeCompare(fechaB) || a.id.localeCompare(b.id);
+        });
 
       return {
         tipoId: tipo.id,
@@ -141,18 +145,17 @@ export default async function CapturaPage({
         nombre: tipo.nombre,
         descripcion: descripcionDocumentoVisible(tipo.descripcion, actor.rol),
         obligatorio: tipo.obligatorio,
-        documento: documento
-          ? {
-              id: documento.id,
-              nombreArchivo: documento.nombre_archivo,
-              mime: documento.mime,
-              tamanoBytes: documento.tamano_bytes,
-              estado: documento.estado,
-              notaRevision: documento.nota_revision,
-              subidoAt: documento.updated_at ?? documento.created_at,
-              urlFirmada: documento.urlFirmada,
-            }
-          : null,
+        permiteMultiples: tipo.permite_multiples,
+        documentos: documentosTipo.map((documento) => ({
+          id: documento.id,
+          nombreArchivo: documento.nombre_archivo,
+          mime: documento.mime,
+          tamanoBytes: documento.tamano_bytes,
+          estado: documento.estado,
+          notaRevision: documento.nota_revision,
+          subidoAt: documento.updated_at ?? documento.created_at,
+          urlFirmada: documento.urlFirmada,
+        })),
       };
     });
 

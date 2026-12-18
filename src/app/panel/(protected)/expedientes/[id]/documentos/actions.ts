@@ -15,14 +15,15 @@ const UUID_RE =
 
 /**
  * Carga manual excepcional de un documento por un administrador.
- * Replica el almacenamiento, validaciones y regla de 1 archivo por requisito
- * de la carga del portal (/c/[token]), pero autenticada con sesión de panel.
+ * Replica el almacenamiento, validaciones y reglas de carga del portal
+ * (/c/[token]), pero autenticada con sesión de panel.
  */
 export async function subirDocumentoManual(
   expedienteId: string,
   actorId: string,
   tipoDocumentoId: string,
   formData: FormData,
+  documentoObjetivoId?: string,
 ): Promise<SubirDocumentoManualResult> {
   const authClient = await createClient();
   const {
@@ -65,7 +66,10 @@ export async function subirDocumentoManual(
     typeof tipoDocumentoId !== "string" ||
     !UUID_RE.test(expedienteId) ||
     !UUID_RE.test(actorId) ||
-    !UUID_RE.test(tipoDocumentoId)
+    !UUID_RE.test(tipoDocumentoId) ||
+    (documentoObjetivoId !== undefined &&
+      (typeof documentoObjetivoId !== "string" ||
+        !UUID_RE.test(documentoObjetivoId)))
   ) {
     return { ok: false, error: "Datos inválidos." };
   }
@@ -125,7 +129,7 @@ export async function subirDocumentoManual(
 
   const { data: actor, error: actorError } = await admin
     .from("actores")
-    .select("id, rol, tipo_persona, extranjero, expediente_id")
+    .select("id, rol, tipo_persona, extranjero, datos, expediente_id")
     .eq("id", actorId)
     .maybeSingle();
 
@@ -145,7 +149,7 @@ export async function subirDocumentoManual(
   const { data: tipoDocumento, error: tipoError } = await admin
     .from("tipos_documento")
     .select(
-      "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden",
+      "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden, condicion, permite_multiples",
     )
     .eq("id", tipoDocumentoId)
     .maybeSingle();
@@ -163,20 +167,53 @@ export async function subirDocumentoManual(
     return { ok: false, error: "Este documento no aplica al actor." };
   }
 
-  const { data: existente, error: existenteError } = await admin
-    .from("documentos")
-    .select("id, archivo_path, estado")
-    .eq("actor_id", actorId)
-    .eq("tipo_documento_id", tipoDocumentoId)
-    .maybeSingle();
+  let existente: {
+    id: string;
+    archivo_path: string;
+    estado: string;
+  } | null = null;
 
-  if (existenteError) {
-    console.error(
-      "Error al consultar documento existente para carga manual:",
-      existenteError.code,
-      existenteError.message,
-    );
-    return { ok: false, error: "No se pudo consultar el documento actual." };
+  if (documentoObjetivoId) {
+    const { data: objetivo, error: objetivoError } = await admin
+      .from("documentos")
+      .select("id, archivo_path, estado")
+      .eq("id", documentoObjetivoId)
+      .eq("actor_id", actorId)
+      .eq("tipo_documento_id", tipoDocumentoId)
+      .maybeSingle();
+
+    if (objetivoError) {
+      console.error(
+        "Error al consultar documento objetivo para carga manual:",
+        objetivoError.code,
+        objetivoError.message,
+      );
+      return { ok: false, error: "No se pudo consultar el documento actual." };
+    }
+
+    if (!objetivo) {
+      return { ok: false, error: "Documento no encontrado." };
+    }
+
+    existente = objetivo;
+  } else if (!tipoDocumento.permite_multiples) {
+    const { data: actual, error: existenteError } = await admin
+      .from("documentos")
+      .select("id, archivo_path, estado")
+      .eq("actor_id", actorId)
+      .eq("tipo_documento_id", tipoDocumentoId)
+      .maybeSingle();
+
+    if (existenteError) {
+      console.error(
+        "Error al consultar documento existente para carga manual:",
+        existenteError.code,
+        existenteError.message,
+      );
+      return { ok: false, error: "No se pudo consultar el documento actual." };
+    }
+
+    existente = actual ?? null;
   }
 
   const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
@@ -281,6 +318,7 @@ export async function subirDocumentoManual(
       hash,
       archivo_path_anterior: existente?.archivo_path ?? null,
       estado_anterior: existente?.estado ?? null,
+      documento_objetivo_id: documentoObjetivoId ?? null,
     },
   });
 

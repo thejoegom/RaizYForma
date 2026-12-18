@@ -66,12 +66,12 @@ export default async function DocumentosExpedientePage({ params }: Props) {
   const [{ data: actores }, { data: tiposDocumento }] = await Promise.all([
     supabase
       .from("actores")
-      .select("id, rol, tipo_persona, nombre, extranjero")
+      .select("id, rol, tipo_persona, nombre, extranjero, datos")
       .eq("expediente_id", id),
     supabase
       .from("tipos_documento")
       .select(
-        "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden",
+        "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden, condicion, permite_multiples",
       )
       .eq("activo", true)
       .order("orden", { ascending: true }),

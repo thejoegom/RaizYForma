@@ -33,8 +33,8 @@ const capturaBaseSchema = z.object({
   celular: z
     .string()
     .trim()
-    .max(30, "El celular es demasiado largo.")
-    .default(""),
+    .min(1, "El celular es obligatorio.")
+    .max(30, "El celular es demasiado largo."),
   correo: z
     .string()
     .trim()
@@ -72,10 +72,6 @@ const datosArrendadorSchema = z.object({
     .default(""),
   estacionamientos: texto(100),
   mascotas: texto(500),
-  ingresos_mensuales: texto(100),
-  otros_ingresos: texto(300),
-  jefe_inmediato_nombre: texto(200),
-  jefe_inmediato_telefono: texto(30),
 });
 
 const inmuebleSchema = z.object({
@@ -133,38 +129,77 @@ const datosPersonaFisicaSchemaBase = z.object({
   otros_ingresos: texto(300),
   jefe_inmediato_nombre: texto(200),
   jefe_inmediato_telefono: texto(30),
+  garantia_tipo: z
+    .enum(["", "propiedad", "ingresos"], {
+      message: "Selecciona un tipo de garantía válido.",
+    })
+    .default(""),
+  propiedad_garantia_direccion: texto(500),
   referencias: z.array(referenciaSchema).length(3),
 });
 
+function validarFechasPersonaFisica(
+  data: {
+    tiempo_viviendo_inicio: string;
+    tiempo_viviendo_fin: string;
+    antiguedad_inicio: string;
+    antiguedad_fin: string;
+  },
+  ctx: z.RefinementCtx,
+) {
+  if (
+    data.tiempo_viviendo_inicio &&
+    data.tiempo_viviendo_fin &&
+    data.tiempo_viviendo_fin < data.tiempo_viviendo_inicio
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["tiempo_viviendo_fin"],
+      message: "La fecha de fin no puede ser anterior a la fecha de inicio.",
+    });
+  }
+
+  if (
+    data.antiguedad_inicio &&
+    data.antiguedad_fin &&
+    data.antiguedad_fin < data.antiguedad_inicio
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["antiguedad_fin"],
+      message: "La fecha de fin no puede ser anterior a la fecha de inicio.",
+    });
+  }
+}
+
 const datosPersonaFisicaSchema = datosPersonaFisicaSchemaBase.superRefine(
-  (data, ctx) => {
-    if (
-      data.tiempo_viviendo_inicio &&
-      data.tiempo_viviendo_fin &&
-      data.tiempo_viviendo_fin < data.tiempo_viviendo_inicio
-    ) {
+  validarFechasPersonaFisica,
+);
+
+const datosFiadorPersonaFisicaSchema =
+  datosPersonaFisicaSchemaBase.superRefine((data, ctx) => {
+    if (!data.garantia_tipo) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["tiempo_viviendo_fin"],
-        message:
-          "La fecha de fin no puede ser anterior a la fecha de inicio.",
+        path: ["garantia_tipo"],
+        message: "Selecciona el tipo de garantía del fiador.",
       });
+      return;
     }
 
+    validarFechasPersonaFisica(data, ctx);
+
     if (
-      data.antiguedad_inicio &&
-      data.antiguedad_fin &&
-      data.antiguedad_fin < data.antiguedad_inicio
+      data.garantia_tipo === "propiedad" &&
+      !data.propiedad_garantia_direccion.trim()
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["antiguedad_fin"],
-        message:
-          "La fecha de fin no puede ser anterior a la fecha de inicio.",
+        path: ["propiedad_garantia_direccion"],
+        message: "La dirección de la propiedad en garantía es obligatoria.",
       });
     }
-  },
-);
+  });
 
 const datosPersonaMoralSchema = z.object({
   rfc: texto(20),
@@ -180,6 +215,10 @@ export const capturaArrendadorSchema = capturaBaseSchema.extend({
 
 export const capturaPersonaFisicaSchema = capturaBaseSchema.extend({
   datos: datosPersonaFisicaSchema,
+});
+
+const capturaFiadorPersonaFisicaSchema = capturaBaseSchema.extend({
+  datos: datosFiadorPersonaFisicaSchema,
 });
 
 export const capturaPersonaMoralSchema = capturaBaseSchema.extend({
@@ -224,7 +263,11 @@ export function validarCaptura(
   }
 
   if (tipoPersona === "fisica") {
-    const result = capturaPersonaFisicaSchema.safeParse(payload);
+    const schema =
+      rol === "fiador"
+        ? capturaFiadorPersonaFisicaSchema
+        : capturaPersonaFisicaSchema;
+    const result = schema.safeParse(payload);
     if (!result.success) {
       return {
         ok: false,

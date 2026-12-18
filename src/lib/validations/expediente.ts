@@ -13,8 +13,8 @@ const actorSchema = z.object({
   celular: z
     .string()
     .trim()
-    .max(30, "El celular es demasiado largo.")
-    .optional(),
+    .min(1, "El celular es obligatorio.")
+    .max(30, "El celular es demasiado largo."),
   correo: z
     .string()
     .trim()
@@ -128,19 +128,19 @@ export function parseExpedienteFormData(formData: FormData) {
     arrendador: {
       tipo_persona: text("arrendador_tipo_persona"),
       nombre: text("arrendador_nombre"),
-      celular: optional("arrendador_celular"),
+      celular: text("arrendador_celular"),
       correo: text("arrendador_correo"),
     },
     inquilino: {
       tipo_persona: text("inquilino_tipo_persona"),
       nombre: text("inquilino_nombre"),
-      celular: optional("inquilino_celular"),
+      celular: text("inquilino_celular"),
       correo: text("inquilino_correo"),
     },
     fiador: {
       tipo_persona: text("fiador_tipo_persona"),
       nombre: text("fiador_nombre"),
-      celular: optional("fiador_celular"),
+      celular: text("fiador_celular"),
       correo: text("fiador_correo"),
     },
   };

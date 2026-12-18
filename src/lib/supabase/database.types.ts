@@ -207,14 +207,14 @@ isOneToOne: false
                   ]
                 },"tipos_documento": {
                   Row: {
-                    "activo": boolean,"codigo": string,"created_at": string,"descripcion": string | null,"id": string,"nombre": string,"obligatorio": boolean,"orden": number,"requiere_extranjero": boolean,"roles_aplicables": (Database["public"]['Enums']["rol_actor"])[],"tipos_persona_aplicables": (Database["public"]['Enums']["tipo_persona"])[],"updated_at": string
+                    "activo": boolean,"codigo": string,"condicion": string | null,"created_at": string,"descripcion": string | null,"id": string,"nombre": string,"obligatorio": boolean,"orden": number,"permite_multiples": boolean,"requiere_extranjero": boolean,"roles_aplicables": (Database["public"]['Enums']["rol_actor"])[],"tipos_persona_aplicables": (Database["public"]['Enums']["tipo_persona"])[],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "activo"?: boolean,"codigo": string,"created_at"?: string,"descripcion"?: string | null,"id"?: string,"nombre": string,"obligatorio"?: boolean,"orden"?: number,"requiere_extranjero"?: boolean,"roles_aplicables": (Database["public"]['Enums']["rol_actor"])[],"tipos_persona_aplicables"?: (Database["public"]['Enums']["tipo_persona"])[],"updated_at"?: string
+                    "activo"?: boolean,"codigo": string,"condicion"?: string | null,"created_at"?: string,"descripcion"?: string | null,"id"?: string,"nombre": string,"obligatorio"?: boolean,"orden"?: number,"permite_multiples"?: boolean,"requiere_extranjero"?: boolean,"roles_aplicables": (Database["public"]['Enums']["rol_actor"])[],"tipos_persona_aplicables"?: (Database["public"]['Enums']["tipo_persona"])[],"updated_at"?: string
                   }
                   Update: {
-                    "activo"?: boolean,"codigo"?: string,"created_at"?: string,"descripcion"?: string | null,"id"?: string,"nombre"?: string,"obligatorio"?: boolean,"orden"?: number,"requiere_extranjero"?: boolean,"roles_aplicables"?: (Database["public"]['Enums']["rol_actor"])[],"tipos_persona_aplicables"?: (Database["public"]['Enums']["tipo_persona"])[],"updated_at"?: string
+                    "activo"?: boolean,"codigo"?: string,"condicion"?: string | null,"created_at"?: string,"descripcion"?: string | null,"id"?: string,"nombre"?: string,"obligatorio"?: boolean,"orden"?: number,"permite_multiples"?: boolean,"requiere_extranjero"?: boolean,"roles_aplicables"?: (Database["public"]['Enums']["rol_actor"])[],"tipos_persona_aplicables"?: (Database["public"]['Enums']["tipo_persona"])[],"updated_at"?: string
                   }
                   Relationships: [
                     

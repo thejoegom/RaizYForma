@@ -41,6 +41,7 @@ const ACTORES: ActorRevision[] = [
     items: [
       {
         id: "doc-ine-arr",
+        grupoId: "actor-arr:t-ine",
         documentoId: "doc-ine-arr",
         tipoDocumentoId: "t-ine",
         codigo: "ine_pasaporte",
@@ -57,6 +58,7 @@ const ACTORES: ActorRevision[] = [
       },
       {
         id: "doc-esc-arr",
+        grupoId: "actor-arr:t-esc",
         documentoId: "doc-esc-arr",
         tipoDocumentoId: "t-esc",
         codigo: "escritura",
@@ -73,6 +75,7 @@ const ACTORES: ActorRevision[] = [
       },
       {
         id: "actor-arr:t-predial",
+        grupoId: "actor-arr:t-predial",
         documentoId: null,
         tipoDocumentoId: "t-predial",
         codigo: "predial",
@@ -98,6 +101,7 @@ const ACTORES: ActorRevision[] = [
     items: [
       {
         id: "doc-ine-inq",
+        grupoId: "actor-inq:t-ine",
         documentoId: "doc-ine-inq",
         tipoDocumentoId: "t-ine",
         codigo: "ine_pasaporte",
@@ -114,6 +118,7 @@ const ACTORES: ActorRevision[] = [
       },
       {
         id: "actor-inq:t-ingresos",
+        grupoId: "actor-inq:t-ingresos",
         documentoId: null,
         tipoDocumentoId: "t-ingresos",
         codigo: "comprobante_ingresos",
@@ -139,6 +144,7 @@ const ACTORES: ActorRevision[] = [
     items: [
       {
         id: "doc-ine-fia",
+        grupoId: "actor-fia:t-ine",
         documentoId: "doc-ine-fia",
         tipoDocumentoId: "t-ine",
         codigo: "ine_pasaporte",
@@ -443,6 +449,122 @@ describe("DocumentosRevision", () => {
       await screen.findByText("Documento cargado manualmente."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("revisa individualmente varios archivos de un mismo requisito", async () => {
+    revisarDocumentoMock.mockResolvedValue({ ok: true });
+    const actoresMultiple: ActorRevision[] = [
+      {
+        id: "actor-inq",
+        rol: "inquilino",
+        nombre: "Bruno Inquilino",
+        tipoPersona: "fisica",
+        extranjero: false,
+        items: [
+          {
+            id: "doc-ing-1",
+            grupoId: "actor-inq:t-ingresos",
+            documentoId: "doc-ing-1",
+            tipoDocumentoId: "t-ingresos",
+            codigo: "comprobante_ingresos",
+            nombre: "Comprobante de ingresos",
+            descripcion: null,
+            obligatorio: true,
+            estado: "recibido",
+            nombreArchivo: "ingresos-1.pdf",
+            mime: "application/pdf",
+            tamanoBytes: 1000,
+            notaRevision: null,
+            subidoAt: "2026-12-15T10:00:00Z",
+            urlFirmada: "https://firma/doc-ing-1",
+          },
+          {
+            id: "doc-ing-2",
+            grupoId: "actor-inq:t-ingresos",
+            documentoId: "doc-ing-2",
+            tipoDocumentoId: "t-ingresos",
+            codigo: "comprobante_ingresos",
+            nombre: "Comprobante de ingresos",
+            descripcion: null,
+            obligatorio: true,
+            estado: "recibido",
+            nombreArchivo: "ingresos-2.pdf",
+            mime: "application/pdf",
+            tamanoBytes: 2000,
+            notaRevision: null,
+            subidoAt: "2026-12-15T11:00:00Z",
+            urlFirmada: "https://firma/doc-ing-2",
+          },
+        ],
+      },
+    ];
+
+    render(
+      <DocumentosRevision
+        expedienteId={EXPEDIENTE_ID}
+        actores={actoresMultiple}
+        esAdmin={false}
+      />,
+    );
+
+    expect(
+      screen.getAllByText("1 de 1 obligatorios cargados · 0 validados")
+        .length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByTitle("ingresos-1.pdf")).toBeInTheDocument();
+    expect(screen.getByTitle("ingresos-2.pdf")).toBeInTheDocument();
+    const botonesValidar = screen.getAllByRole("button", {
+      name: "Validar",
+    });
+    expect(botonesValidar).toHaveLength(2);
+    fireEvent.click(botonesValidar[1]);
+
+    await waitFor(() => {
+      expect(revisarDocumentoMock).toHaveBeenCalledWith(
+        "doc-ing-2",
+        "validado",
+      );
+    });
+  });
+
+  it("envía el documento objetivo al reemplazar manualmente un archivo específico", async () => {
+    subirDocumentoManualMock.mockResolvedValue({ ok: true });
+    renderizar(true);
+
+    const fila = filaDe("arrendador", "ine_pasaporte");
+    fireEvent.click(
+      within(fila).getByRole("button", {
+        name: "Más acciones para INE o pasaporte",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("menuitem", {
+        name: "Reemplazar manualmente (excepción)",
+      }),
+    );
+
+    const modal = screen.getByRole("dialog", {
+      name: "Carga manual (excepción)",
+    });
+    const archivo = new File(["%PDF-1.4"], "ine-nueva.pdf", {
+      type: "application/pdf",
+    });
+    fireEvent.change(within(modal).getByLabelText("Reemplazar archivo"), {
+      target: { files: [archivo] },
+    });
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Reemplazar archivo" }),
+    );
+
+    await waitFor(() => {
+      expect(subirDocumentoManualMock).toHaveBeenCalledWith(
+        EXPEDIENTE_ID,
+        "actor-arr",
+        "t-ine",
+        expect.any(FormData),
+        "doc-ine-arr",
+      );
+    });
   });
 
   it("valida formato en cliente antes de subir manualmente", () => {

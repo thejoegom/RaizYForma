@@ -20,6 +20,8 @@ const TIPOS_DOCUMENTO: TipoDocumentoAplicable[] = [
     requiere_extranjero: false,
     activo: true,
     orden: 1,
+    condicion: null,
+    permite_multiples: false,
   },
   {
     id: "escritura",
@@ -32,6 +34,8 @@ const TIPOS_DOCUMENTO: TipoDocumentoAplicable[] = [
     requiere_extranjero: false,
     activo: true,
     orden: 2,
+    condicion: null,
+    permite_multiples: false,
   },
   {
     id: "comprobante_opcional",
@@ -44,6 +48,8 @@ const TIPOS_DOCUMENTO: TipoDocumentoAplicable[] = [
     requiere_extranjero: false,
     activo: true,
     orden: 3,
+    condicion: null,
+    permite_multiples: false,
   },
   {
     id: "extranjero",
@@ -56,6 +62,8 @@ const TIPOS_DOCUMENTO: TipoDocumentoAplicable[] = [
     requiere_extranjero: true,
     activo: true,
     orden: 4,
+    condicion: null,
+    permite_multiples: false,
   },
   {
     id: "inactivo",
@@ -68,8 +76,25 @@ const TIPOS_DOCUMENTO: TipoDocumentoAplicable[] = [
     requiere_extranjero: false,
     activo: false,
     orden: 5,
+    condicion: null,
+    permite_multiples: false,
   },
 ];
+
+const TIPO_MULTIPLE: TipoDocumentoAplicable = {
+  id: "comprobante_multiple",
+  codigo: "comprobante_multiple",
+  nombre: "Comprobante múltiple",
+  descripcion: null,
+  roles_aplicables: ["arrendador"],
+  tipos_persona_aplicables: ["fisica"],
+  obligatorio: true,
+  requiere_extranjero: false,
+  activo: true,
+  orden: 6,
+  condicion: null,
+  permite_multiples: true,
+};
 
 function crearActor(
   overrides: Partial<ActorProgresoEntrada> = {},
@@ -183,6 +208,45 @@ describe("calcularProgresoActor", () => {
     expect(progreso.documentos.total).toBe(0);
     expect(progreso.hitos.documentos).toBe(true);
     expect(progreso.estado).toBe("pendiente");
+  });
+
+  it("considera listo un requisito múltiple solo si todos sus archivos están listos", () => {
+    const incompleto = crearActor({
+      aviso_privacidad_aceptado_at: "2026-12-01T10:00:00.000Z",
+      datos: { nombre: "Ana" },
+      documentos: [
+        { id: "d1", tipo_documento_id: "ine", estado: "recibido" },
+        { id: "d2", tipo_documento_id: "escritura", estado: "recibido" },
+        { id: "d3", tipo_documento_id: "comprobante_multiple", estado: "validado" },
+        { id: "d4", tipo_documento_id: "comprobante_multiple", estado: "por_corregir" },
+      ],
+    });
+
+    const progresoIncompleto = calcularProgresoActor(incompleto, [
+      TIPO_MULTIPLE,
+    ]);
+
+    expect(progresoIncompleto.documentos.total).toBe(1);
+    expect(progresoIncompleto.documentos.listos).toBe(0);
+    expect(progresoIncompleto.documentos.porCorregir).toBe(1);
+    expect(progresoIncompleto.hitos.documentos).toBe(false);
+
+    const completo = crearActor({
+      aviso_privacidad_aceptado_at: "2026-12-01T10:00:00.000Z",
+      datos: { nombre: "Ana" },
+      documentos: [
+        { id: "d1", tipo_documento_id: "ine", estado: "recibido" },
+        { id: "d2", tipo_documento_id: "escritura", estado: "validado" },
+        { id: "d3", tipo_documento_id: "comprobante_multiple", estado: "recibido" },
+        { id: "d4", tipo_documento_id: "comprobante_multiple", estado: "validado" },
+      ],
+    });
+
+    const progresoCompleto = calcularProgresoActor(completo, [TIPO_MULTIPLE]);
+
+    expect(progresoCompleto.documentos.listos).toBe(1);
+    expect(progresoCompleto.hitos.documentos).toBe(true);
+    expect(progresoCompleto.estado).toBe("completado");
   });
 
   it("aplica documento de extranjero solo cuando el actor es extranjero", () => {

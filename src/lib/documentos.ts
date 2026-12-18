@@ -9,13 +9,25 @@ export type TipoDocumentoAplicable = {
   requiere_extranjero: boolean;
   activo: boolean;
   orden: number;
+  condicion: string | null;
+  permite_multiples: boolean;
 };
 
 export type ActorAplicabilidad = {
   rol: string;
   tipo_persona: string;
   extranjero: boolean;
+  datos?: unknown;
 };
+
+function datoActor(datos: unknown, key: string): string {
+  if (!datos || typeof datos !== "object" || Array.isArray(datos)) {
+    return "";
+  }
+
+  const valor = (datos as Record<string, unknown>)[key];
+  return typeof valor === "string" ? valor : "";
+}
 
 export function aplicaDocumento(
   tipo: TipoDocumentoAplicable,
@@ -35,6 +47,41 @@ export function aplicaDocumento(
 
   if (tipo.requiere_extranjero && !actor.extranjero) {
     return false;
+  }
+
+  const condicion = tipo.condicion?.trim() ?? "";
+
+  if (condicion) {
+    switch (condicion) {
+      case "no_extranjero":
+        if (actor.extranjero) {
+          return false;
+        }
+        break;
+      case "ocupacion_independiente":
+        if (datoActor(actor.datos, "ocupacion") !== "independiente") {
+          return false;
+        }
+        break;
+      case "fiador_propiedad":
+        if (
+          actor.rol === "fiador" &&
+          datoActor(actor.datos, "garantia_tipo") !== "propiedad"
+        ) {
+          return false;
+        }
+        break;
+      case "fiador_ingresos":
+        if (
+          actor.rol === "fiador" &&
+          datoActor(actor.datos, "garantia_tipo") !== "ingresos"
+        ) {
+          return false;
+        }
+        break;
+      default:
+        return false;
+    }
   }
 
   return true;

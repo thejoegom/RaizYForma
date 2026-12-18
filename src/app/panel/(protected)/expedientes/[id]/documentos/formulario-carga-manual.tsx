@@ -91,12 +91,20 @@ export function FormularioCargaManual({
     formData.append("archivo", archivo);
 
     try {
-      const resultado = await subirDocumentoManual(
-        expedienteId,
-        actor.id,
-        item.tipoDocumentoId,
-        formData,
-      );
+      const resultado = item.documentoId
+        ? await subirDocumentoManual(
+            expedienteId,
+            actor.id,
+            item.tipoDocumentoId,
+            formData,
+            item.documentoId,
+          )
+        : await subirDocumentoManual(
+            expedienteId,
+            actor.id,
+            item.tipoDocumentoId,
+            formData,
+          );
 
       if (!resultado.ok) {
         setError(resultado.error);
@@ -167,7 +175,7 @@ export function FormularioCargaManual({
             className="h-auto py-2 file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-primary"
           />
           <p className="text-xs text-muted-foreground">
-            1 archivo por requisito · PDF, JPG, PNG o WEBP · Máx. 10 MB.
+            PDF, JPG, PNG o WEBP · Máx. 10 MB.
           </p>
           {archivo ? (
             <p className="flex items-center gap-1.5 text-xs text-foreground">

@@ -92,7 +92,7 @@ export default async function ExpedientePage({ params }: Props) {
     supabase
       .from("tipos_documento")
       .select(
-        "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden",
+        "id, codigo, nombre, descripcion, roles_aplicables, tipos_persona_aplicables, obligatorio, requiere_extranjero, activo, orden, condicion, permite_multiples",
       )
       .eq("activo", true)
       .order("orden", { ascending: true }),

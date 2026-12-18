@@ -111,7 +111,7 @@ export async function crearExpediente(
     rol: RolActor;
     tipo_persona: "fisica" | "moral";
     nombre: string;
-    celular?: string;
+    celular: string;
     correo: string;
   }> = [
     { rol: "arrendador", ...data.arrendador },
