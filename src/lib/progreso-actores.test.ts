@@ -113,11 +113,74 @@ function crearActor(
   };
 }
 
+const REFERENCIAS_COMPLETAS = [
+  { nombre: "Ref 1", telefono: "5500000001", relacion: "Familiar" },
+  { nombre: "Ref 2", telefono: "5500000002", relacion: "Laboral" },
+  { nombre: "Ref 3", telefono: "5500000003", relacion: "Personal" },
+];
+
+const DATOS_ARRENDADOR_COMPLETOS = {
+  rfc: "PEGA800101ABC",
+  direccion_actual: "Calle 1, CDMX",
+  estado_civil: "soltero",
+  cuenta_clabe: "012345678901234567",
+  cuenta_banco: "Banco Demo",
+  cuenta_titular: "Ana López",
+  inmueble_direccion: "Calle 2, CDMX",
+  mantenimiento_incluido: "incluido",
+  servicios_pagados_por: "inquilino",
+  estacionamientos: "1",
+  mascotas: "No",
+};
+
+const DATOS_INQUILINO_COMPLETOS = {
+  rfc: "LOAA800101ABC",
+  tipo_ocupacion: "rentada",
+  direccion_actual: "Calle 3, CDMX",
+  tiempo_viviendo: "1 año",
+  tiempo_viviendo_inicio: "2025-01-01",
+  motivo_cambio: "Cambio de trabajo",
+  estado_civil: "soltero",
+  personas_ocuparan: "1",
+  mascotas: "No",
+  ocupacion: "empleado",
+  lugar_trabajo: "Empresa Demo",
+  direccion_empresa: "Calle 4, CDMX",
+  cargo: "Analista",
+  antiguedad: "1 año",
+  antiguedad_inicio: "2025-01-01",
+  ingresos_mensuales: "20000",
+  otros_ingresos: "0",
+  jefe_inmediato_nombre: "Jefe Demo",
+  jefe_inmediato_telefono: "5500000000",
+  referencias: REFERENCIAS_COMPLETAS,
+};
+
+const DATOS_FIADOR_PROPIEDAD_COMPLETOS = {
+  rfc: "LOAA800101ABC",
+  tipo_ocupacion: "casa_familiar",
+  direccion_actual: "Calle 5, CDMX",
+  tiempo_viviendo: "1 año",
+  tiempo_viviendo_inicio: "2025-01-01",
+  estado_civil: "soltero",
+  garantia_tipo: "propiedad",
+  propiedad_garantia_direccion: "Av. Reforma 100, CDMX",
+  referencias: REFERENCIAS_COMPLETAS,
+};
+
+const DATOS_FIADOR_INGRESOS_COMPLETOS = {
+  ...DATOS_INQUILINO_COMPLETOS,
+  motivo_cambio: undefined,
+  personas_ocuparan: undefined,
+  mascotas: undefined,
+  garantia_tipo: "ingresos",
+};
+
 describe("calcularProgresoActor", () => {
   it("marca completado cuando aviso, datos y documentos obligatorios están listos", () => {
     const actor = crearActor({
       aviso_privacidad_aceptado_at: "2026-12-01T10:00:00.000Z",
-      datos: { nombre: "Ana" },
+      datos: DATOS_ARRENDADOR_COMPLETOS,
       documentos: [
         { id: "d1", tipo_documento_id: "ine", estado: "recibido" },
         { id: "d2", tipo_documento_id: "escritura", estado: "validado" },
@@ -183,7 +246,7 @@ describe("calcularProgresoActor", () => {
   it("cuenta por corregir y no lo considera listo ni completo", () => {
     const actor = crearActor({
       aviso_privacidad_aceptado_at: "2026-12-01T10:00:00.000Z",
-      datos: { nombre: "Ana" },
+      datos: DATOS_ARRENDADOR_COMPLETOS,
       documentos: [
         { id: "d1", tipo_documento_id: "ine", estado: "por_corregir" },
         { id: "d2", tipo_documento_id: "escritura", estado: "validado" },
@@ -213,7 +276,7 @@ describe("calcularProgresoActor", () => {
   it("considera listo un requisito múltiple solo si todos sus archivos están listos", () => {
     const incompleto = crearActor({
       aviso_privacidad_aceptado_at: "2026-12-01T10:00:00.000Z",
-      datos: { nombre: "Ana" },
+      datos: DATOS_ARRENDADOR_COMPLETOS,
       documentos: [
         { id: "d1", tipo_documento_id: "ine", estado: "recibido" },
         { id: "d2", tipo_documento_id: "escritura", estado: "recibido" },
@@ -233,7 +296,7 @@ describe("calcularProgresoActor", () => {
 
     const completo = crearActor({
       aviso_privacidad_aceptado_at: "2026-12-01T10:00:00.000Z",
-      datos: { nombre: "Ana" },
+      datos: DATOS_ARRENDADOR_COMPLETOS,
       documentos: [
         { id: "d1", tipo_documento_id: "ine", estado: "recibido" },
         { id: "d2", tipo_documento_id: "escritura", estado: "validado" },
@@ -265,6 +328,164 @@ describe("calcularProgresoActor", () => {
     expect(progreso.documentos.listos).toBe(3);
     expect(progreso.hitos.documentos).toBe(true);
   });
+
+  it("marca datos en proceso si están parciales y solo los completa con todos los datos", () => {
+    const parcial = crearActor({
+      aviso_privacidad_aceptado_at: "2026-12-01T10:00:00.000Z",
+      datos: { nombre: "Ana", rfc: "PEGA800101ABC" },
+    });
+
+    const progresoParcial = calcularProgresoActor(parcial, TIPOS_DOCUMENTO);
+
+    expect(progresoParcial.estadoDatos).toBe("en_proceso");
+    expect(progresoParcial.datosCapturados).toBe(false);
+    expect(progresoParcial.hitos.datos).toBe(false);
+    expect(progresoParcial.estado).toBe("en_captura");
+
+    const completo = crearActor({
+      datos: DATOS_ARRENDADOR_COMPLETOS,
+    });
+
+    const progresoCompleto = calcularProgresoActor(completo, TIPOS_DOCUMENTO);
+
+    expect(progresoCompleto.estadoDatos).toBe("completo");
+    expect(progresoCompleto.datosCapturados).toBe(true);
+    expect(progresoCompleto.hitos.datos).toBe(true);
+  });
+
+  it("exige campos condicionales de arrendador según estado civil y mantenimiento", () => {
+    const casadoSinConyuge = crearActor({
+      datos: {
+        ...DATOS_ARRENDADOR_COMPLETOS,
+        estado_civil: "casado",
+      },
+    });
+
+    expect(
+      calcularProgresoActor(casadoSinConyuge, TIPOS_DOCUMENTO).estadoDatos,
+    ).toBe("en_proceso");
+
+    const casadoCompleto = crearActor({
+      datos: {
+        ...DATOS_ARRENDADOR_COMPLETOS,
+        estado_civil: "casado",
+        conyuge_nombre: "Pareja Demo",
+        conyuge_telefono: "5500000001",
+      },
+    });
+
+    expect(
+      calcularProgresoActor(casadoCompleto, TIPOS_DOCUMENTO).estadoDatos,
+    ).toBe("completo");
+
+    const adicionalSinMonto = crearActor({
+      datos: {
+        ...DATOS_ARRENDADOR_COMPLETOS,
+        mantenimiento_incluido: "adicional",
+      },
+    });
+
+    expect(
+      calcularProgresoActor(adicionalSinMonto, TIPOS_DOCUMENTO).estadoDatos,
+    ).toBe("en_proceso");
+
+    const adicionalCompleto = crearActor({
+      datos: {
+        ...DATOS_ARRENDADOR_COMPLETOS,
+        mantenimiento_incluido: "adicional",
+        mantenimiento_monto: "1500",
+      },
+    });
+
+    expect(
+      calcularProgresoActor(adicionalCompleto, TIPOS_DOCUMENTO).estadoDatos,
+    ).toBe("completo");
+  });
+
+  it("evalúa datos completos de inquilino, fiador PF y persona moral", () => {
+    const inquilino = crearActor({
+      rol: "inquilino",
+      datos: DATOS_INQUILINO_COMPLETOS,
+    });
+    expect(
+      calcularProgresoActor(inquilino, TIPOS_DOCUMENTO).estadoDatos,
+    ).toBe("completo");
+
+    const inquilinoSinReferencias = crearActor({
+      rol: "inquilino",
+      datos: {
+        ...DATOS_INQUILINO_COMPLETOS,
+        referencias: [{ nombre: "", telefono: "", relacion: "" }],
+      },
+    });
+    expect(
+      calcularProgresoActor(inquilinoSinReferencias, TIPOS_DOCUMENTO)
+        .estadoDatos,
+    ).toBe("en_proceso");
+
+    const fiadorPropiedad = crearActor({
+      rol: "fiador",
+      datos: DATOS_FIADOR_PROPIEDAD_COMPLETOS,
+    });
+    expect(
+      calcularProgresoActor(fiadorPropiedad, TIPOS_DOCUMENTO).estadoDatos,
+    ).toBe("completo");
+
+    const fiadorPropiedadSinDireccion = crearActor({
+      rol: "fiador",
+      datos: {
+        ...DATOS_FIADOR_PROPIEDAD_COMPLETOS,
+        propiedad_garantia_direccion: "",
+      },
+    });
+    expect(
+      calcularProgresoActor(fiadorPropiedadSinDireccion, TIPOS_DOCUMENTO)
+        .estadoDatos,
+    ).toBe("en_proceso");
+
+    const fiadorIngresos = crearActor({
+      rol: "fiador",
+      datos: DATOS_FIADOR_INGRESOS_COMPLETOS,
+    });
+    expect(
+      calcularProgresoActor(fiadorIngresos, TIPOS_DOCUMENTO).estadoDatos,
+    ).toBe("completo");
+
+    const fiadorIngresosSinFinancieros = crearActor({
+      rol: "fiador",
+      datos: {
+        ...DATOS_FIADOR_PROPIEDAD_COMPLETOS,
+        garantia_tipo: "ingresos",
+      },
+    });
+    expect(
+      calcularProgresoActor(fiadorIngresosSinFinancieros, TIPOS_DOCUMENTO)
+        .estadoDatos,
+    ).toBe("en_proceso");
+
+    const moral = crearActor({
+      rol: "inquilino",
+      tipo_persona: "moral",
+      datos: {
+        rfc: "EMP800101ABC",
+        representante_legal: "Luis Gómez",
+        direccion_csf: "Calle 1, CDMX",
+        utilidad_inmueble: "Oficina",
+      },
+    });
+    expect(calcularProgresoActor(moral, TIPOS_DOCUMENTO).estadoDatos).toBe(
+      "completo",
+    );
+
+    const moralIncompleta = crearActor({
+      rol: "inquilino",
+      tipo_persona: "moral",
+      datos: { rfc: "EMP800101ABC" },
+    });
+    expect(
+      calcularProgresoActor(moralIncompleta, TIPOS_DOCUMENTO).estadoDatos,
+    ).toBe("en_proceso");
+  });
 });
 
 describe("calcularProgresoActores", () => {
@@ -276,7 +497,7 @@ describe("calcularProgresoActores", () => {
         rol: "arrendador",
         nombre: "Ana",
         aviso_privacidad_aceptado_at: "2026-12-01T10:00:00.000Z",
-        datos: { nombre: "Ana" },
+        datos: DATOS_ARRENDADOR_COMPLETOS,
         documentos: [
           { tipo_documento_id: "ine", estado: "validado" },
           { tipo_documento_id: "escritura", estado: "recibido" },

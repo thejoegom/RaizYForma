@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle } from "lucide-react";
+import { CheckCircle2, Circle, Clock } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import type { ProgresoActor } from "@/lib/progreso-actores";
 
@@ -19,24 +19,41 @@ function textoDocumentos(progreso: ProgresoActor): string {
 }
 
 export function ChecklistActor({ progreso }: { progreso: ProgresoActor }) {
-  const items = [
+  const estadoDatos =
+    progreso.estadoDatos ??
+    (progreso.datosCapturados && progreso.hitos.datos
+      ? "completo"
+      : "pendiente");
+  const items: Array<{
+    key: string;
+    estado: "completado" | "en_proceso" | "pendiente";
+    texto: string;
+  }> = [
     {
       key: "aviso",
-      completado: progreso.hitos.aviso,
+      estado: progreso.hitos.aviso ? "completado" : "pendiente",
       texto: progreso.avisoAceptadoAt
         ? `Aviso de privacidad: aceptado el ${formatDateTime(progreso.avisoAceptadoAt)}`
         : "Aviso de privacidad: pendiente",
     },
     {
       key: "datos",
-      completado: progreso.hitos.datos,
-      texto: progreso.hitos.datos
-        ? "Datos de captura: capturados"
-        : "Datos de captura: pendientes",
+      estado:
+        estadoDatos === "completo"
+          ? "completado"
+          : estadoDatos === "en_proceso"
+            ? "en_proceso"
+            : "pendiente",
+      texto:
+        estadoDatos === "completo"
+          ? "Datos de captura: capturados"
+          : estadoDatos === "en_proceso"
+            ? "Datos de captura: en proceso"
+            : "Datos de captura: pendientes",
     },
     {
       key: "documentos",
-      completado: progreso.hitos.documentos,
+      estado: progreso.hitos.documentos ? "completado" : "pendiente",
       texto: textoDocumentos(progreso),
     },
   ];
@@ -45,10 +62,15 @@ export function ChecklistActor({ progreso }: { progreso: ProgresoActor }) {
     <ul className="space-y-1.5 text-xs">
       {items.map((item) => (
         <li key={item.key} className="flex items-start gap-2">
-          {item.completado ? (
+          {item.estado === "completado" ? (
             <CheckCircle2
               aria-hidden="true"
               className="mt-0.5 size-4 shrink-0 text-primary"
+            />
+          ) : item.estado === "en_proceso" ? (
+            <Clock
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-status-warning-foreground"
             />
           ) : (
             <Circle
@@ -58,7 +80,11 @@ export function ChecklistActor({ progreso }: { progreso: ProgresoActor }) {
           )}
           <span
             className={
-              item.completado ? "text-foreground" : "text-muted-foreground"
+              item.estado === "completado"
+                ? "text-foreground"
+                : item.estado === "en_proceso"
+                  ? "text-status-warning-foreground"
+                  : "text-muted-foreground"
             }
           >
             {item.texto}
